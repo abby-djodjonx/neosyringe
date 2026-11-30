@@ -37,7 +37,7 @@ describe('E2E - Generated Code Validation', () => {
     const validator = new GraphValidator();
     validator.validate(graph);
 
-    const generator = new Generator(graph);
+    const generator = new Generator(graph, false, undefined, true, false, 'reference');
     return generator.generate();
   };
 
@@ -52,10 +52,10 @@ describe('E2E - Generated Code Validation', () => {
 
       // Verify class structure
       expect(code).toContain('class NeoContainer');
-      expect(code).toContain('private instances = new Map<any, any>()');
+      expect(code).toContain('private instances = new Map<unknown, unknown>()');
       expect(code).toContain('constructor(');
-      expect(code).toContain('public resolve<T>(token: any): T');
-      expect(code).toContain('private resolveLocal(token: any): any');
+      expect(code).toContain('public resolve<T>(token: unknown): T');
+      expect(code).toContain('private resolveLocal(token: unknown): unknown');
       expect(code).toContain("'NeoContainer'");
     });
 
@@ -87,7 +87,7 @@ describe('E2E - Generated Code Validation', () => {
         });
       `);
 
-      expect(code).toMatch(/export const \w+ = \/\* @__PURE__ \*\/ new NeoContainer/);
+      expect(code).toMatch(/export const \w+ = \/\* @__PURE__ \*\/ new \(NeoContainer/);
     });
   });
 
@@ -355,7 +355,7 @@ it('should generate PropertyToken resolution', () => {
 
       // Should reference parent container
       expect(code).toContain('parent');
-      expect(code).toMatch(/new NeoContainer\(.*parent/);
+      expect(code).toMatch(/new \(NeoContainer\w*\.__neoInstalled \?\?= NeoContainer\w*InstallAsyncDispose\(NeoContainer\w*\)\).*parent/);
     });
 
     it('should delegate to parent in resolve', () => {

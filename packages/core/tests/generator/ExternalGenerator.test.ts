@@ -46,7 +46,7 @@ describe('Generator - External Bindings', () => {
       roots: ['FeatureService'],
     };
 
-    const generator = new Generator(graph, false, '/src');
+    const generator = new Generator(graph, false, '/src', true, false, 'reference');
     const code = generator.generate();
 
     // 1. Verify Import — paths are relative to outputDir ('/src')
@@ -58,7 +58,7 @@ describe('Generator - External Bindings', () => {
 
     // 2. Verify FeatureService Factory
     // Should resolve SharedKernel via this.resolve()
-    expect(code).toContain('private create_FeatureService(): any {');
+    expect(code).toContain('private create_FeatureService(): InstanceType<typeof Import_0.FeatureService> {');
     // Import_0 is FeatureService, Import_1 is SharedKernel
     expect(code).toContain('return new Import_0.FeatureService(this.resolve(Import_1.SharedKernel));');
 
@@ -69,7 +69,9 @@ describe('Generator - External Bindings', () => {
     // We check that "if (token === Import_0.SharedKernel)" is NOT present
     expect(code).not.toContain('if (token === Import_0.SharedKernel)');
 
-    // 5. Verify Container Instantiation (no parent/legacy/name args)
-    expect(code).toContain('export const container = /* @__PURE__ */ new NeoContainer(undefined, undefined);');
+    // 5. Verify Container Instantiation. SharedKernel is a parent node, so new still passes the
+    // parent list. This graph names neither the list nor the container, so both arguments are
+    // undefined. S5a wraps the constructor: the installer runs because the pure new uses its return value.
+    expect(code).toContain('export const container = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))(undefined, undefined);');
   });
 });

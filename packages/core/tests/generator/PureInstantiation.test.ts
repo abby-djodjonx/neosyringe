@@ -52,12 +52,16 @@ describe('T14 pure instantiation', () => {
     };
     const generator = new Generator(graph);
     const expression = generator.generateInstantiation();
-    expect(expression.startsWith('/* @__PURE__ */ new NeoContainer')).toBe(true);
+    // S5a: the pure mark stays on `new`, and the installer call is the constructor, so an unread container still drops.
+    // The class caches that constructor: later `new` of the same expression do not call the installer again.
+    expect(expression.startsWith('/* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))')).toBe(true);
 
     const code = generator.generate();
-    const pureLines = code.split('\n').filter((line) => line.includes('/* @__PURE__ */'));
+    const markedLines = code.split('\n').filter((line) => line.includes('/* @__PURE__ */'));
+    expect(markedLines.filter((line) => line.startsWith('class '))).toHaveLength(0);
+    const pureLines = markedLines.filter((line) => !line.startsWith('class '));
     expect(pureLines).toHaveLength(1);
-    expect(pureLines[0]).toContain('new NeoContainer');
+    expect(pureLines[0]).toContain('new (NeoContainer');
     expect(pureLines[0]).not.toContain('initialize');
     expect(pureLines[0]).not.toContain('destroy');
     const providerLines = code.split('\n').filter((line) => line.includes('return new '));

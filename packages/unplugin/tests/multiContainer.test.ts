@@ -16,6 +16,11 @@ vi.mock('typescript', async (importOriginal) => {
   };
 });
 
+// A TypeScript Program built in the worker takes about 2 s here and up to 7.4 s under CPU load and coverage (6.6 s on CI run
+// 46172197382, job 141072392480), and the 5 s default of vitest cuts it on a slow runner: the test says its own limit,
+// as tests/ci/workspace-consumer.test.ts:23-25 does.
+const TEST_TIMEOUT = 30_000;
+
 const FILE = '/project/src/container.ts';
 
 type PluginHooks = {
@@ -93,7 +98,8 @@ describe('Plugin — multi-container per file', () => {
     const result = transform(SAME_FILE_CODE, FILE) ?? SAME_FILE_CODE;
     // Generator produces class NeoContainer that is instantiated for the parent
     expect(result).toContain('class NeoContainer');
-    expect(result).toContain('const sharedKernel = /* @__PURE__ */ new NeoContainer');
+    // S5a: a shared module installs asyncDispose from the pure new, so the class name is the argument.
+    expect(result).toMatch(/const sharedKernel = \/\* @__PURE__ \*\/ new \(NeoContainer\w*\.__neoInstalled \?\?= __neoSharedInstallAsyncDispose\(NeoContainer/);
   });
 
   it('emits a NeoContainer class for the child (container)', () => {
@@ -112,7 +118,7 @@ describe('Plugin — multi-container per file', () => {
     const transform = makeTransform();
     const result = transform(SAME_FILE_CODE, FILE) ?? SAME_FILE_CODE;
 
-    const containerClassNames = [...result.matchAll(/class (NeoContainer\w*) \{/g)].map(m => m[1]);
+    const containerClassNames = [...result.matchAll(/class (NeoContainer_\w+) \{/g)].map(m => m[1]);
     const errorClassNames = [...result.matchAll(/class (NeoServiceNotFoundError\w*) extends Error/g)].map(m => m[1]);
 
     expect(containerClassNames.length).toBe(2);
@@ -139,7 +145,7 @@ describe('Plugin — multi-container per file', () => {
       ts.flattenDiagnosticMessageText(d.messageText, ' ').includes('Cannot redeclare')
     );
     expect(redeclarations).toHaveLength(0);
-  });
+  }, TEST_TIMEOUT);
 
   it('regression: the exact doc example (two defineBuilderConfig calls in one file) compiles and wires correctly', () => {
     // Copied from the JSDoc example on Injection.scoped (packages/neosyringe/src/types.ts) —
@@ -169,12 +175,12 @@ describe('Plugin — multi-container per file', () => {
     const result = transform(DOC_EXAMPLE_CODE, '/project/src/doc-example.ts') ?? DOC_EXAMPLE_CODE;
 
     // Bug 1: same-scope class name collision
-    const containerClassNames = [...result.matchAll(/class (NeoContainer\w*) \{/g)].map(m => m[1]);
+    const containerClassNames = [...result.matchAll(/class (NeoContainer_\w+) \{/g)].map(m => m[1]);
     expect(new Set(containerClassNames).size).toBe(2);
 
     // Bug 2: ConsumerA's Logger dependency must be wired to the parent, not undefined
     expect(result).not.toContain('new ConsumerA(undefined)');
-    expect(result).toMatch(/new ConsumerA\(this\.resolve\("Logger_[a-f0-9]+"\)\)/);
+    expect(result).toMatch(/new ConsumerA\(this\._resolveInternal\("Logger_[a-f0-9]+"\)\)/);
   });
 
   it('buildEnd does not throw when a parent token is used at an injection site', () => {

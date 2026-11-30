@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -161,6 +161,45 @@ describe('CI workflows', () => {
     expect(closedAt).toBeGreaterThan(ownershipAt);
   });
 
+  it('E17-P12 consumer-types job checks the positive and negative fixtures on the packed archive after the paths run', () => {
+    const commands = runs(loadJobs('.github/workflows/ci.yml')['consumer-types']!);
+    const positive = 'node scripts/ci/consumer-types.mjs tests/consumer-types/positive';
+    const negative = 'node scripts/ci/consumer-types.mjs tests/consumer-types/negative --expect-file expected-diagnostic.txt';
+    const positivePacked = `${positive} --pack`;
+    const negativePacked = `${negative} --pack`;
+    expect(commands.indexOf(positivePacked), 'positive on the archive').toBeGreaterThan(commands.indexOf(positive));
+    expect(commands.indexOf(negativePacked), 'negative on the archive').toBeGreaterThan(commands.indexOf(negative));
+    expect(commands.filter((command) => command === positivePacked)).toHaveLength(1);
+    expect(commands.filter((command) => command === negativePacked)).toHaveLength(1);
+  });
+
+  it('T21-P22 the disposable consumers run from the source and from the packed archive in ci, and from the source before a release', () => {
+    const positive = 'node scripts/ci/consumer-types.mjs tests/consumer-types/positive-disposable';
+    const negative = 'node scripts/ci/consumer-types.mjs tests/consumer-types/negative-disposable --expect-file expected-diagnostic.txt';
+    const commands = runs(loadJobs('.github/workflows/ci.yml')['consumer-types']!);
+    for (const command of [positive, `${positive} --pack`, negative, `${negative} --pack`]) {
+      expect(commands.filter((candidate) => candidate === command), command).toHaveLength(1);
+    }
+    expect(commands.indexOf(`${positive} --pack`), 'positive-disposable on the archive').toBeGreaterThan(commands.indexOf(positive));
+    expect(commands.indexOf(`${negative} --pack`), 'negative-disposable on the archive').toBeGreaterThan(commands.indexOf(negative));
+    const release = runs(loadJobs('.github/workflows/release.yml').verify!);
+    expect(release).toContain(positive);
+    expect(release).toContain(negative);
+  });
+
+  it('G15-M2 the UI serialize consumers run from the source and from the packed archive in ci, and from the source before a release', () => {
+    const positive = 'node scripts/ci/consumer-types.mjs tests/consumer-types/ui-serialize/positive --package ui';
+    const negative = 'node scripts/ci/consumer-types.mjs tests/consumer-types/ui-serialize/negative --package ui --expect-file expected-diagnostic.txt';
+    const commands = runs(loadJobs('.github/workflows/ci.yml')['consumer-types']!);
+    for (const command of [positive, `${positive} --pack`, negative, `${negative} --pack`]) {
+      expect(commands.filter((candidate) => candidate === command), command).toHaveLength(1);
+    }
+    const release = runs(loadJobs('.github/workflows/release.yml').verify!);
+    for (const command of [positive, negative]) {
+      expect(release.filter((candidate) => candidate === command), `release verify: ${command}`).toHaveLength(1);
+    }
+  });
+
   it('T15 distribution runs consumer-dist after check-dist', () => {
     const commands = runs(loadJobs('.github/workflows/ci.yml').distribution!);
     const checkAt = commands.indexOf('node scripts/ci/check-dist.mjs');
@@ -176,6 +215,8 @@ describe('CI workflows', () => {
     expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
+    // The check sits in the Lint step, not in a step of its own: a new line would move every line of ci.yml that the docs cite (B9 below).
+    expect(runs(jobs.test!).some((command) => command.includes('node scripts/ci/no-unsafe-types.mjs --candidate-sources'))).toBe(true);
 
     const skipped = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
       cwd: root,
@@ -198,7 +239,7 @@ describe('CI workflows', () => {
     expect(success.status).toBe(0);
   });
 
-  it('historical migration job is opt-in and not required', () => {
+  it('historical migration job is informative and not required', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const job = jobs['historical-migration'];
     expect(job?.continueOnError).toBe(true);
@@ -220,5 +261,59 @@ describe('CI workflows', () => {
         }
       }
     }
+  });
+
+  it('B9 test matrix is 20, 22, 24', () => {
+    const parsed: unknown = parse(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8'));
+    if (!isRecord(parsed) || !isRecord(parsed.jobs)) throw new Error('no jobs in ci.yml');
+    const test = parsed.jobs.test;
+    if (!isRecord(test) || !isRecord(test.strategy) || !isRecord(test.strategy.matrix)) throw new Error('the test job has no matrix');
+    expect(test.strategy.matrix['node-version']).toEqual([20, 22, 24]);
+    // docs/release/compatibility.md cites this line.
+    expect(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n')[14]).toBe('        node-version: [20, 22, 24]');
+  });
+
+  it('B9 every continue-on-error is allow-listed and carries a same-line reason', () => {
+    // A new continue-on-error fails here until it is added with the reason of its line.
+    const allowed: Record<string, string[]> = {
+      '.github/workflows/ci.yml': ['Audit dependencies', 'historical-migration'],
+      '.github/workflows/release.yml': ['Publish to VS Code Marketplace'],
+      '.github/workflows/vscode-release.yml': ['Publish to VS Code Marketplace'],
+      '.github/workflows/benchmark.yml': ['Compare'],
+    };
+    const found: Record<string, string[]> = {};
+    for (const file of readdirSync(path.join(root, '.github/workflows')).filter((name) => name.endsWith('.yml')).sort()) {
+      const relative = `.github/workflows/${file}`;
+      const lines = readFileSync(path.join(root, relative), 'utf8').split('\n');
+      lines.forEach((line, index) => {
+        if (!/^\s*continue-on-error:/.test(line)) return;
+        expect(line, `${relative}:${index + 1}`).toMatch(/^\s*continue-on-error: true # continue-on-error: \S.{19,}$/);
+        // The owner is the nearest `- name:` above the line, or the job key when the line sits in the job itself.
+        let owner = '';
+        for (let at = index; at >= 0; at -= 1) {
+          const named = /^\s*- name: (.+)$/.exec(lines[at] ?? '');
+          const job = /^ {2}([\w-]+):\s*$/.exec(lines[at] ?? '');
+          if (/^ {4}continue-on-error:/.test(line) && job) {
+            owner = job[1] ?? '';
+            break;
+          }
+          if (named && /^ {8}continue-on-error:/.test(line)) {
+            owner = named[1] ?? '';
+            break;
+          }
+        }
+        (found[relative] ??= []).push(owner);
+      });
+    }
+    expect(found).toEqual(allowed);
+  });
+
+  it('B9 the workflow lines that docs cite still hold what they cite', () => {
+    const ci = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n');
+    expect(ci[11]).toBe('    runs-on: ubuntu-latest');
+    expect(ci[14]).toContain('node-version:');
+    expect(ci[56]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
+    expect(ci[66]).toBe('          node-version: 22');
+    expect(ci[169]).toMatch(/^\s+continue-on-error: true # continue-on-error: /);
   });
 });

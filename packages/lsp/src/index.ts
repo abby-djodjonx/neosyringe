@@ -4,12 +4,23 @@ import { toTsDiagnostic } from './diagnostic';
 import { LSPLogger } from './logger';
 import { TSContext } from '@djodjonx/neosyringe-core/context';
 
+/** What the plugin reads of `ts.server.PluginCreateInfo`: the language service, and the project when tsserver has one. */
+export interface PluginInfo {
+  languageService: ts.LanguageService;
+  project?: {
+    getCurrentDirectory?(): string;
+    projectService?: { logger?: ts.server.Logger };
+  };
+}
+
 function init(modules: { typescript: typeof import('typescript') }) {
   const ts = modules.typescript;
   TSContext.ts = ts;
 
-  function create(info: ts.server.PluginCreateInfo) {
+  function create(info: PluginInfo) {
     // Set the project root so HashUtils produces identical token IDs to the build plugin.
+    // tsserver loads this module once and calls `create` once per project: the analysis below runs under the root of
+    // the project that created this service, not under whichever project called `create` last.
     const projectRoot = info.project?.getCurrentDirectory?.();
     if (projectRoot) {
       TSContext.projectRoot = projectRoot;
@@ -38,7 +49,10 @@ function init(modules: { typescript: typeof import('typescript') }) {
 
     proxy.getSemanticDiagnostics = (fileName) => {
       const prior = info.languageService.getSemanticDiagnostics(fileName);
+      return projectRoot ? TSContext.runWithProjectRoot(projectRoot, () => analyse(fileName, prior)) : analyse(fileName, prior);
+    };
 
+    function analyse(fileName: string, prior: ts.Diagnostic[]): ts.Diagnostic[] {
       const program = info.languageService.getProgram();
       if (!program) return prior;
 
@@ -67,7 +81,7 @@ function init(modules: { typescript: typeof import('typescript') }) {
       }
 
       return prior;
-    };
+    }
 
     return proxy;
   }

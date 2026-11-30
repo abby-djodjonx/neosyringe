@@ -87,15 +87,66 @@ export type UsedTokenEntry = {
  *
  * `options.hash` is for tests. A constant hash puts two descriptors on one id
  * so a cross-file collision can be asserted.
+ *
+ * `options.typed` is for the ts-patch Program. The id is then written as
+ * `"id" as string & { __brand: 'InterfaceToken'; __type: X }` (and the property form), edits around the type
+ * argument text, which stays in place so a factory copied from another file still rebinds its names. The checker
+ * reads the token type `X` instead of a bare string. tsc erases `as`: the emitted JavaScript is the plain id.
+ *
+ * The property form has the `__class` of the type that `useProperty` returns (`PropertyToken<T, InstanceType<C>>`,
+ * packages/neosyringe/src/types.ts:788-791): `unknown` when `C` is defaulted (one type argument), `InstanceType<C>` when
+ * `C` is explicit (its text stays in place), `InstanceType<typeof Class>` when `C` is inferred from the class argument.
+ * With no type argument `T` is the one the checker resolved for the call (a type annotation on the token gives it).
  */
 export function collectUseSiteEdits(
   sourceFile: ts.SourceFile,
   checker: ts.TypeChecker,
   usedTokens?: Map<string, UsedTokenEntry>,
-  options?: { hash?: (value: string) => string },
+  options?: { hash?: (value: string) => string; typed?: boolean },
 ): SourceEdit[] {
   const resolver = new TokenResolverService(checker, undefined, options);
+  const typed = options?.typed === true;
   const edits: SourceEdit[] = [];
+
+  /** The id as a typed expression around the type argument `typeArg`: two edits, the type argument text stays in place. */
+  const pushTyped = (
+    node: ts.CallExpression,
+    typeArg: ts.TypeNode,
+    brand: 'InterfaceToken' | 'PropertyToken',
+    id: string,
+    tail: string,
+  ): void => {
+    const head = `${JSON.stringify(id)} as string & { __brand: '${brand}'; __type: `;
+    edits.push({ start: node.getStart(sourceFile), end: typeArg.getStart(sourceFile), text: head });
+    edits.push({ start: typeArg.getEnd(), end: node.getEnd(), text: `${tail} }` });
+  };
+
+  /** The typed property id. `classArg` is the class identifier of the call, `nameLiteral` the property name. */
+  const pushTypedProperty = (node: ts.CallExpression, classArg: ts.Identifier, nameLiteral: string, id: string): void => {
+    const start = node.getStart(sourceFile);
+    const head = `${JSON.stringify(id)} as string & { __brand: 'PropertyToken'; __type: `;
+    const nameField = `; __name: ${JSON.stringify(nameLiteral)}`;
+    const typeArgs = node.typeArguments ?? [];
+    const first = typeArgs[0];
+    const second = typeArgs[1];
+    if (first && second) {
+      // `useProperty<T, C>(...)`: `C` stays where the user wrote it.
+      edits.push({ start, end: first.getStart(sourceFile), text: head });
+      edits.push({ start: first.getEnd(), end: second.getStart(sourceFile), text: '; __class: InstanceType<' });
+      edits.push({ start: second.getEnd(), end: node.getEnd(), text: `>${nameField} }` });
+      return;
+    }
+    if (first) {
+      // `useProperty<T>(...)`: `C` is defaulted, `PropertyToken<T, InstanceType<Constructor<unknown>>>` has an `unknown` class.
+      pushTyped(node, first, 'PropertyToken', id, `; __class: unknown${nameField}`);
+      return;
+    }
+    // `useProperty(Class, 'name')`: `C` is inferred from the class, and `T` from the type the call is checked against.
+    const resolved = checker.getTypeAtLocation(node).aliasTypeArguments?.[0];
+    const value = resolved === undefined ? 'unknown' : checker.typeToString(resolved, node, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope);
+    edits.push({ start, end: classArg.getStart(sourceFile), text: `${head}${value}; __class: InstanceType<typeof ` });
+    edits.push({ start: classArg.getEnd(), end: node.getEnd(), text: `>${nameField} }` });
+  };
 
   const record = (node: ts.CallExpression, marker: 'useInterface' | 'useProperty'): void => {
     if (marker === 'useInterface' && node.typeArguments && node.typeArguments.length > 0) {
@@ -104,7 +155,8 @@ export function collectUseSiteEdits(
       const type = checker.getTypeFromTypeNode(typeArg);
       const tokenId = resolver.getTypeId(type);
       const descriptor = resolver.describeType(type);
-      edits.push({ start: nodeStart, end: node.getEnd(), text: `"${tokenId}"` });
+      if (typed) pushTyped(node, typeArg, 'InterfaceToken', tokenId, '');
+      else edits.push({ start: nodeStart, end: node.getEnd(), text: `"${tokenId}"` });
       if (usedTokens) {
         const previous = usedTokens.get(tokenId);
         if (previous && previous.descriptor !== descriptor) {
@@ -134,6 +186,10 @@ export function collectUseSiteEdits(
       }
       const classType = checker.getTypeAtLocation(classArg);
       const tokenId = resolver.getPropertyTokenId(classType, nameArg.text);
+      if (typed) {
+        pushTypedProperty(node, classArg, nameArg.text, tokenId);
+        return;
+      }
       edits.push({
         start: node.getStart(sourceFile),
         end: node.getEnd(),

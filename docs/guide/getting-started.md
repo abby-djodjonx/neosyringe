@@ -34,10 +34,8 @@ yarn add -D @djodjonx/neosyringe-plugin
 :::
 
 ::: info Peer Dependencies
-- `typescript` >= 5.0 — including **TypeScript 6**
+- `typescript` `~5.9.3` — the version the release is qualified with (`packages/unplugin/package.json:40`). Another TypeScript version, TypeScript 6 included, is not qualified (`docs/release/compatibility.md`).
 - `unplugin` (required for build plugin)
-
-NeoSyringe is fully compatible with TypeScript 6. No changes needed in your `tsconfig.json`.
 :::
 
 ## Configure Your Build
@@ -67,8 +65,10 @@ export default {
 
 ```javascript [Webpack]
 // webpack.config.js
+const { neoSyringePlugin } = require('@djodjonx/neosyringe-plugin');
+
 module.exports = {
-  plugins: [require('@djodjonx/neosyringe-plugin').webpack()]
+  plugins: [neoSyringePlugin.webpack()]
 };
 ```
 
@@ -83,9 +83,15 @@ module.exports = {
 
 ```typescript [esbuild]
 // esbuild.config.js
+import * as esbuild from 'esbuild';
 import { neoSyringePlugin } from '@djodjonx/neosyringe-plugin';
 
 await esbuild.build({
+  entryPoints: ['src/main.ts'],
+  bundle: true,
+  outfile: 'dist/out.js',
+  format: 'esm',
+  platform: 'node',
   plugins: [neoSyringePlugin.esbuild()]
 });
 ```
@@ -120,6 +126,8 @@ pnpm add -D ts-patch @djodjonx/neosyringe-plugin
 ```
 
 `tsc` and any tool that delegates to it (NestJS CLI's `nest build`, `ts-node`, etc.) will then pick up the transformer automatically.
+
+**Interface tokens on ts-patch.** On the program the transformer builds, an interface or property token is written `"id" as string & { __brand: 'InterfaceToken'; __type: X }`. The checker sees the interface type, so the factory of an interface token is checked as the one of a class token, and a factory annotated with the public `FactoryContext` can call `ctx.resolve(useInterface<X>())`. The emitted JavaScript is the same string `"id"`. No string overload exists and no public type was loosened.
 :::
 
 ::: details NestJS 12+ with the Rspack builder
@@ -239,12 +247,12 @@ Import services directly instead of using barrel exports (`index.ts`) for better
 
 ✅ **The plugin works in dev mode** with full HMR support!
 
-The `transform` hook is called on every file change, so your container is regenerated instantly during development.
+The `transform` hook is called on every file change, so your container is regenerated on each change during development.
 
 ## What's Next?
 
 - [Basic Usage](/guide/basic-usage) - Learn all injection types
 - [Lifecycle](/guide/lifecycle) - Singleton vs Transient
 - [Scoped Injections](/guide/scoped-injections) - Override parent tokens
-- [IDE Plugin](/guide/ide-plugin) - Real-time error detection
+- [IDE Plugin](/guide/ide-plugin) - The same analysis as the build, in your editor
 

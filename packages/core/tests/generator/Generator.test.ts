@@ -40,7 +40,7 @@ describe('Generator', () => {
       roots: ['UserService'],
     };
 
-    const generator = new Generator(graph, false, '/src');
+    const generator = new Generator(graph, false, '/src', true, false, 'reference');
     const code = generator.generate();
 
     // Verify Imports — paths are relative to outputDir ('/src')
@@ -49,16 +49,18 @@ describe('Generator', () => {
 
     // Verify Factory Functions
     // C depends on nothing -> new Import_0.ConsoleLogger()
-    expect(code).toContain('private create_ILogger(): any {');
+    expect(code).toContain('private create_ILogger(): InstanceType<typeof Import_0.ConsoleLogger> {');
     expect(code).toContain('return new Import_0.ConsoleLogger();');
 
     // B depends on C -> new Import_1.UserService(this.resolve(Import_0.ConsoleLogger))
-    expect(code).toContain('private create_UserService(): any {');
+    expect(code).toContain('private create_UserService(): InstanceType<typeof Import_1.UserService> {');
     expect(code).toContain('return new Import_1.UserService(this.resolve(Import_0.ConsoleLogger));');
 
     // Verify Container Class
+    // S5a installs asyncDispose from the pure new, so the class does not extend a base.
     expect(code).toContain('class NeoContainer {');
-    expect(code).not.toContain('export class NeoContainer {');
+    expect(code).toContain('function NeoContainerInstallAsyncDispose');
+    expect(code).not.toContain('export class NeoContainer ');
     expect(code).toContain('constructor(');
     expect(code).toContain('private name: string = \'NeoContainer\'');
     expect(code).toContain('throw new NeoServiceNotFoundError(`[${this.name}] Service not found');
@@ -123,7 +125,7 @@ describe('Generator', () => {
       roots: [],
     };
 
-    const generator = new Generator(graph);
+    const generator = new Generator(graph, false, undefined, true, false, 'reference');
     const code = generator.generate();
 
     // Singleton Logic: Check cache
@@ -147,7 +149,8 @@ describe('Generator', () => {
       const generator = new Generator(graph);
       const code = generator.generate();
 
-      expect(code).toContain('private create__scope_Package(): any');
+      expect(code).toContain('private _get__scope_Package(): InstanceType<typeof Import_0.Pkg>');
+      expect(code).not.toContain('create__scope_Package');
   });
 
   it('should respect export modifiers for container variable', () => {
@@ -161,7 +164,7 @@ describe('Generator', () => {
       variableExportModifier: 'export'
     };
     const codeExport = new Generator(graphExport).generate();
-    expect(codeExport).toContain('export const myContainer = /* @__PURE__ */ new NeoContainer');
+    expect(codeExport).toContain('export const myContainer = /* @__PURE__ */ new (NeoContainer');
     expect(codeExport).not.toContain('export default');
 
     // Test 'export default' modifier
@@ -174,7 +177,7 @@ describe('Generator', () => {
       variableExportModifier: 'export default'
     };
     const codeDefault = new Generator(graphDefault).generate();
-    expect(codeDefault).toContain('const container = /* @__PURE__ */ new NeoContainer');
+    expect(codeDefault).toContain('const container = /* @__PURE__ */ new (NeoContainer');
     expect(codeDefault).toContain('export default container;');
 
     // Test 'none' modifier (no export)
@@ -187,7 +190,7 @@ describe('Generator', () => {
       variableExportModifier: 'none'
     };
     const codeNone = new Generator(graphNone).generate();
-    expect(codeNone).toContain('const privateContainer = /* @__PURE__ */ new NeoContainer');
+    expect(codeNone).toContain('const privateContainer = /* @__PURE__ */ new (NeoContainer');
     expect(codeNone).not.toContain('export');
 
     // Test undefined (defaults to export for backward compatibility)
@@ -199,12 +202,12 @@ describe('Generator', () => {
       exportedVariableName: 'legacyContainer'
     };
     const codeUndefined = new Generator(graphUndefined).generate();
-    expect(codeUndefined).toContain('export const legacyContainer = /* @__PURE__ */ new NeoContainer');
+    expect(codeUndefined).toContain('export const legacyContainer = /* @__PURE__ */ new (NeoContainer');
   });
 
   it('should handle export default without variable name', () => {
     // When user writes: export default defineBuilderConfig({ ... })
-    // We should generate: export default /* @__PURE__ */ new NeoContainer(...)
+    // We should generate: export default /* @__PURE__ */ new (NeoContainerInstallAsyncDispose(NeoContainer))(...)
     const graph: DependencyGraph = {
       containerId: "TestContainer", nodes: new Map([
         ['Service', createMockNode('Service', [], 'S', '/src/s.ts')]
@@ -214,7 +217,7 @@ describe('Generator', () => {
       // Note: no exportedVariableName
     };
     const code = new Generator(graph).generate();
-    expect(code).toContain('export default /* @__PURE__ */ new NeoContainer');
+    expect(code).toContain('export default /* @__PURE__ */ new (NeoContainer');
     expect(code).not.toContain('const container =');
   });
 
@@ -226,10 +229,12 @@ describe('Generator', () => {
     // worth the complexity given the notify-then-return shape is identical
     // (and independently proven) in all three branches.
     it('notifies before returning a legacy-delegated result', () => {
+      // The loop exists only when the graph has a parent. This one names one.
       const graph: DependencyGraph = {
         containerId: 'Test',
         nodes: new Map([['Service', createMockNode('Service', [], 'S', '/src/s.ts')]]),
         roots: [],
+        legacyContainers: ['parentContainer'],
       };
       const code = new Generator(graph).generate();
 
@@ -253,7 +258,7 @@ describe('Generator', () => {
       const code = new Generator(graph).generate();
 
       expect(code).toContain('throw new NeoServiceNotFoundError(`[${this.name}] Service not found or token not registered: ${NeoContainer.formatToken(token)}`);');
-      expect(code).toContain('private static formatToken(token: any): string {');
+      expect(code).toContain('private static formatToken(token: unknown): string {');
       // Class tokens: use the declared name, not the whole stringified class body.
       expect(code).toContain(`if (typeof token === 'function') return token.name || String(token);`);
       // String tokens: strip the trailing content-hash suffix, same convention as
@@ -276,7 +281,7 @@ describe('Generator', () => {
       };
       const code = new Generator(graph).generate();
 
-      expect(code).toContain('public async initialize(): Promise<void> {');
+      expect(code).toMatch(/public initialize\(options\?: \{ readonly signal\?: \w+Signal \}\): Promise<void>/);
       expect(code).toContain(`if (this.legacy) { for (const c of this.legacy) { if (typeof c?.initialize === 'function') { await c.initialize(); } } }`);
       // The resolve() guard must also activate, or resolve() could run before
       // this container's own (cascade-only) initialize() completes.
@@ -333,7 +338,7 @@ describe('Generator', () => {
 
       // Instantiation and class declaration must agree on the same name.
       const instantiationA = new Generator(makeGraph('/src/container.ts', 100), true).generateInstantiation();
-      expect(instantiationA).toContain(`new ${classNameA}(`);
+      expect(instantiationA).toContain(`(${classNameA})`);
     });
 
     it('is deterministic for the same call site (stable across separate builds)', () => {
@@ -345,7 +350,9 @@ describe('Generator', () => {
     it('does not suffix class names in useDirectSymbolNames=false (separate-file) mode', () => {
       const graph = makeGraph('/src/container.ts', 100);
       const code = new Generator(graph, false, '/src').generate();
+      // S5a installs asyncDispose from the pure new, so the class does not extend a base.
       expect(code).toContain('class NeoContainer {');
+      expect(code).toContain('function NeoContainerInstallAsyncDispose');
     });
   });
 

@@ -13,6 +13,7 @@
  * npx neosyringe-check --json   # machine-readable output for CI
  * npx neosyringe-check --explain UserService   # why is this token kept?
  * npx neosyringe-check --retention-report retention.json
+ * npx neosyringe-check doctor   # versions, tsconfig, package exports and the declared integration
  * ```
  */
 import * as ts from 'typescript';
@@ -20,7 +21,10 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Analyzer, containerLookupOf, resolveProjectConfig } from '@djodjonx/neosyringe-core/analyzer';
-import { parseArgs, buildJsonReport, buildFatalReport, findUsageError, CLI_USAGE } from './report';
+import { TSContext } from '@djodjonx/neosyringe-core/context';
+import { parseArgs, buildJsonReport, buildFatalReport, findUsageError, findDoctorUsageError, isDoctorCommand, CLI_USAGE } from './report';
+import { renderTextReport } from './diagnostics';
+import { buildDoctorReport, doctorResult, probeMarkerBuild, renderDoctorText, runDoctor } from './doctor';
 import type { AnalysisError, ContainerLookup, DependencyGraph } from '@djodjonx/neosyringe-core/analyzer';
 import { renderRetentionReport, runExplain, writeRetentionReport } from './explain';
 import { exportGraphHtml, exportMermaid } from './graphExport';
@@ -39,12 +43,41 @@ function lookupFor(errors: AnalysisError[], graphs: () => DependencyGraph[]): Co
   }
 }
 
+/** `doctor`: reads the environment, never the application. Exit 1 when a check is an error, 2 on a usage error. */
+async function runDoctorCommand(argv: string[]): Promise<never> {
+  const args = parseArgs(argv);
+  if (args.help) {
+    console.log(CLI_USAGE);
+    process.exit(0);
+  }
+  const usageError = findDoctorUsageError(argv);
+  if (usageError) {
+    if (args.json) {
+      console.log(JSON.stringify(buildFatalReport(usageError)));
+    } else {
+      console.error(`❌ ${usageError}\n   Run with --help for the flags.`);
+    }
+    process.exit(2);
+  }
+  const first = runDoctor({ cwd: process.cwd(), project: args.project });
+  // Opt-in: one more check that builds a marker of its own with the project's plugin and esbuild.
+  const result = argv.includes('--probe-build')
+    ? doctorResult([...first.checks, await probeMarkerBuild(process.cwd())])
+    : first;
+  console.log(args.json ? JSON.stringify(buildDoctorReport(result)) : renderDoctorText(result));
+  process.exit(result.exitCode);
+}
+
 /**
  * CLI entry point.
  * Reads tsconfig.json (or --project override), analyzes all containers,
  * and reports any validation errors.
  */
 function main() {
+  if (isDoctorCommand(process.argv.slice(2))) {
+    void runDoctorCommand(process.argv.slice(3));
+    return;
+  }
   const args = parseArgs(process.argv.slice(2));
   const { project: projectArg, json, graph, mermaid } = args;
   const cwd = process.cwd();
@@ -69,12 +102,14 @@ function main() {
   const info = args.retentionReport === true ? console.error : console.log;
 
   let tsconfigPath: string;
+  let projectRoot: string;
   let options: ts.CompilerOptions;
   let fileNames: string[];
   let parseErrors: readonly ts.Diagnostic[];
   try {
     const resolved = resolveProjectConfig(cwd, projectArg, 'Use --project <path>.');
     tsconfigPath = resolved.configPath;
+    projectRoot = resolved.root;
     options = resolved.options;
     fileNames = resolved.fileNames;
     parseErrors = resolved.parseErrors;
@@ -101,96 +136,97 @@ function main() {
     process.exit(1);
   }
 
-  const program = ts.createProgram(fileNames, options);
-  const analyzer = new Analyzer(program);
+  // The project is the tsconfig that is analysed, not the folder the CLI was started from: the declaration files of
+  // this project are its own, and its ids are relative to it, as the plugin reads them.
+  TSContext.runWithProjectRoot(projectRoot, () => {
+    const program = ts.createProgram(fileNames, options);
+    const analyzer = new Analyzer(program);
 
-  try {
-    // Explain reads the recorded retention. It does not validate.
-    if (args.explain !== undefined) {
-      const run = runExplain(analyzer.extractAll(), args.explain, { container: args.container, json, cwd });
-      console.log(run.output);
-      process.exit(run.exitCode);
-    }
+    try {
+      // Explain reads the recorded retention. It does not validate.
+      if (args.explain !== undefined) {
+        const run = runExplain(analyzer.extractAll(), args.explain, { container: args.container, json, cwd });
+        console.log(run.output);
+        process.exit(run.exitCode);
+      }
 
-    if (!json) info('🔍 Validating all dependency containers...');
-    const errors = analyzer.extractAllErrors();
+      if (!json) info('🔍 Validating all dependency containers...');
+      const errors = analyzer.extractAllErrors();
 
-    let cachedGraphs: DependencyGraph[] | undefined;
-    const graphsOnce = (): DependencyGraph[] => (cachedGraphs ??= analyzer.extractAll());
+      let cachedGraphs: DependencyGraph[] | undefined;
+      const graphsOnce = (): DependencyGraph[] => (cachedGraphs ??= analyzer.extractAll());
 
-    // The retention report never skips validation: the file is written, then the normal flow continues.
-    if (args.retentionReport === true) {
-      console.log(renderRetentionReport(graphsOnce(), cwd));
-    } else if (args.retentionReport !== false) {
-      const written = writeRetentionReport(graphsOnce(), args.retentionReport, cwd);
-      if (!json) info(`retention report written to: ${written}`);
-    }
+      // The retention report never skips validation: the file is written, then the normal flow continues.
+      if (args.retentionReport === true) {
+        console.log(renderRetentionReport(graphsOnce(), cwd));
+      } else if (args.retentionReport !== false) {
+        const written = writeRetentionReport(graphsOnce(), args.retentionReport, cwd);
+        if (!json) info(`retention report written to: ${written}`);
+      }
 
-    const writeManifest = (): void => {
-      if (args.tokensManifest === undefined && args.contractVersion === undefined) return;
-      if (errors.length > 0) return;
-      try {
-        const written = emitTokensManifest({
-          tokensManifest: args.tokensManifest,
-          contractVersion: args.contractVersion,
-          project: projectArg,
-          cwd,
-          program,
-        });
-        if (!json) info(`tokens manifest written to: ${written}`);
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (json) {
-          console.log(JSON.stringify(buildFatalReport(message)));
-        } else {
-          console.error(`❌ ${message}`);
+      const writeManifest = (): void => {
+        if (args.tokensManifest === undefined && args.contractVersion === undefined) return;
+        if (errors.length > 0) return;
+        try {
+          const written = emitTokensManifest({
+            tokensManifest: args.tokensManifest,
+            contractVersion: args.contractVersion,
+            project: projectArg,
+            cwd,
+            program,
+          });
+          if (!json) info(`tokens manifest written to: ${written}`);
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (json) {
+            console.log(JSON.stringify(buildFatalReport(message)));
+          } else {
+            console.error(`❌ ${message}`);
+          }
+          process.exit(1);
         }
+      };
+
+      // Graph export — runs independently of validation output
+      if (graph !== false || mermaid) {
+        const allGraphs = graphsOnce();
+        if (graph !== false) {
+          const filePath = exportGraphHtml(allGraphs, graph, cwd, errors);
+          if (!json) info(`📊 Graph written to: ${filePath}`);
+        }
+        if (mermaid) {
+          writeManifest();
+          console.log(exportMermaid(allGraphs));
+          process.exit(0);
+        }
+      }
+
+      if (json) {
+        writeManifest();
+        console.log(JSON.stringify(buildJsonReport(errors, cwd, lookupFor(errors, graphsOnce))));
+        process.exit(errors.length > 0 ? 1 : 0);
+      }
+
+      if (errors.length > 0) {
+        console.error(`\n❌ Validation failed — ${errors.length} error(s) found:\n`);
+        console.error(renderTextReport(errors, cwd, lookupFor(errors, graphsOnce)));
+        console.error('');
         process.exit(1);
       }
-    };
 
-    // Graph export — runs independently of validation output
-    if (graph !== false || mermaid) {
-      const allGraphs = graphsOnce();
-      if (graph !== false) {
-        const filePath = exportGraphHtml(allGraphs, graph, cwd, errors);
-        if (!json) info(`📊 Graph written to: ${filePath}`);
-      }
-      if (mermaid) {
-        writeManifest();
-        console.log(exportMermaid(allGraphs));
-        process.exit(0);
-      }
-    }
-
-    if (json) {
       writeManifest();
-      console.log(JSON.stringify(buildJsonReport(errors, cwd, lookupFor(errors, graphsOnce))));
-      process.exit(errors.length > 0 ? 1 : 0);
-    }
-
-    if (errors.length > 0) {
-      console.error(`\n❌ Validation failed — ${errors.length} error(s) found:\n`);
-      for (const err of errors) {
-        const report = buildJsonReport([err], cwd).errors[0];
-        console.error(`  ${report.file}:${report.line}:${report.column}  [${report.type}]  ${report.message}`);
+      info('✅ Validation passed! No errors found.');
+      process.exit(0);
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (json) {
+        console.log(JSON.stringify(buildFatalReport(message)));
+      } else {
+        console.error(`\n❌ Unexpected error: ${message}`);
       }
-      console.error('');
       process.exit(1);
     }
-
-    writeManifest();
-    info('✅ Validation passed! No errors found.');
-    process.exit(0);
-  } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : String(e);
-    if (json) {
-      console.log(JSON.stringify(buildFatalReport(message)));
-    } else {
-      console.error(`\n❌ Unexpected error: ${message}`);
-    }
-    process.exit(1);
-  }
+  });
 }
 
 /** True when `entry` is this module. A missing path is compared as text. */

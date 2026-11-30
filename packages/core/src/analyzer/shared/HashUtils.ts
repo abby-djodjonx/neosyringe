@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import type * as ts from 'typescript';
 
 import { TSContext } from '../../TSContext';
+import { relativeToRoot } from './projectRelative';
 
 /**
  * Utilities for generating deterministic hashes used in token ID generation.
@@ -44,19 +45,19 @@ export class HashUtils {
    * @example
    * ```typescript
    * // In build plugin (TSContext.projectRoot set by the plugin):
-   * TSContext.projectRoot = '/Users/me/project';
-   * HashUtils.hashFilePath('/Users/me/project/src/Logger.ts');
+   * TSContext.projectRoot = 'project';
+   * HashUtils.hashFilePath('project/src/Logger.ts');
    * // Returns: "a1b2c3d4"  (relative: "src/Logger.ts")
    *
    * // In LSP plugin (TSContext.projectRoot set from tsserver project root):
-   * TSContext.projectRoot = '/Users/me/project';
-   * HashUtils.hashFilePath('/Users/me/project/src/Logger.ts');
+   * TSContext.projectRoot = 'project';
+   * HashUtils.hashFilePath('project/src/Logger.ts');
    * // Returns: "a1b2c3d4"  ← same, even though process.cwd() differs between contexts
    * ```
    */
   static hashFilePath(filePath: string): string {
     // Get relative path to ensure consistency across environments
-    let relativePath = path.relative(TSContext.projectRoot, filePath);
+    let relativePath = relativeToRoot(TSContext.projectRoot, filePath);
 
     // Normalize to POSIX style (forward slashes) for Windows compatibility
     relativePath = relativePath.split(path.sep).join('/');

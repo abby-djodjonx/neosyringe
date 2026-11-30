@@ -9,6 +9,11 @@ import { TSContext } from '@djodjonx/neosyringe-core/context';
 import { neoSyringePlugin } from '../src/index';
 import neoSyringeTransformer from '../src/transformer';
 
+// A TypeScript Program built in the worker takes about 2 s here and up to 7.4 s under CPU load and coverage (6.6 s on CI run
+// 46172197382, job 141072392480), and the 5 s default of vitest cuts it on a slow runner: the test says its own limit,
+// as tests/ci/workspace-consumer.test.ts:23-25 does.
+const TEST_TIMEOUT = 30_000;
+
 const require = createRequire(import.meta.url);
 const ROOT = repoRoot();
 
@@ -304,13 +309,15 @@ describe('T11 pipeline', () => {
     expect(typeof (plugin.mod.empty as { resolve?: unknown }).resolve).toBe('function');
 
     expect(transformer.error).toBe('');
-    expect(transformer.text).toBe(plugin.texts.get('app.ts'));
+    // The ts-patch Program writes an interface id as a typed expression (`"id" as string & { __brand: ...; __type: X }`) so the
+    // checker reads the interface; the bundler text keeps the bare string. Without that annotation the two texts are the same.
+    expect(transformer.text?.replace(/ as string & \{ __brand: '(?:Interface|Property)Token'; __type: [^}]*\}/g, '')).toBe(plugin.texts.get('app.ts'));
     const tLeft = transformer.mod.leftInstance as () => { side: string };
     const tRight = transformer.mod.rightInstance as () => { side: string };
     expect(tLeft()).toBeInstanceOf(transformer.mod.LeftImpl);
     expect(tRight()).toBeInstanceOf(transformer.mod.RightImpl);
     expect(typeof (transformer.mod.empty as { resolve?: unknown }).resolve).toBe('function');
-  });
+  }, TEST_TIMEOUT);
 
   it('T11-P2-default-parent', () => {
     const dir = tempDir('t11-p2-');
@@ -846,6 +853,7 @@ export const container = defineBuilderConfig({ injections: [] });
       'export interface Z { t: string; p: string }',
       'export class Host { constructor(public secret: string) {} }',
       'export const part = definePartialConfig({',
+      '  expects: [useInterface<A>()],',
       '  injections: [',
       '    {',
       '      token: useInterface<B>(),',
@@ -920,6 +928,7 @@ export const container = defineBuilderConfig({ injections: [] });
       'export interface Z { t: string; p: string }',
       'export class Host { constructor(public secret: string) {} }',
       'export const part = definePartialConfig({',
+      '  expects: [useInterface<A>()],',
       '  injections: [',
       '    {',
       '      token: useInterface<B>(),',
