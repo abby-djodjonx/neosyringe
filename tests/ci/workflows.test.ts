@@ -227,8 +227,9 @@ describe('CI workflows', () => {
     const jobs = loadJobs('.github/workflows/ci.yml');
     const required = jobs.required;
     expect(required?.if).toBe('always()');
-    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution']);
+    expect(required?.needs).toEqual(['test', 'security', 'e2e', 'consumer-types', 'distribution', 'workflow-lint']);
     expect(runs(required!)).toContain('node scripts/ci/required-results.mjs');
+    expect(runs(jobs['workflow-lint']!)).toContain('go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=');
     expect(runs(jobs.test!)).toContain('pnpm test:ci');
     // The check sits in the Lint step, not in a step of its own: a new line would move every line of ci.yml that the docs cite (B9 below).
     expect(runs(jobs.test!).some((command) => command.includes('node scripts/ci/no-unsafe-types.mjs --candidate-sources'))).toBe(true);
@@ -239,6 +240,14 @@ describe('CI workflows', () => {
       env: { ...process.env, JOB_RESULTS: JSON.stringify({ security: { result: 'skipped' } }) },
     });
     expect(skipped.status).toBe(1);
+
+    const invalidWorkflow = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, JOB_RESULTS: JSON.stringify({ test: { result: 'success' }, 'workflow-lint': { result: 'failure' } }) },
+    });
+    expect(invalidWorkflow.status).toBe(1);
+    expect(invalidWorkflow.stderr).toContain('workflow-lint=failure');
 
     const success = spawnSync(process.execPath, ['scripts/ci/required-results.mjs'], {
       cwd: root,
