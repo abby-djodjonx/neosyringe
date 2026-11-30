@@ -94,6 +94,8 @@ describe('T06 lifecycle corpus', () => {
     warmLibCache();
   });
 
+  // Two cycle analyses and ten generated-container runs share this timeout;
+  // coverage on CI can exceed Vitest's default five seconds for the whole corpus.
   it('L10 corpus seeds', async () => {
     const cyclic = loadSource(CYCLE);
     const cycleGraph = cyclic.graph('cycleBox');
@@ -129,7 +131,7 @@ describe('T06 lifecycle corpus', () => {
         expect(product.disposals, `${label} ${emitter} disposals`).toEqual(model.disposals);
       }
     }
-  });
+  }, 30_000);
 
   it('L10 long ring rejected by the product', () => {
     for (const depth of [100, 500, 1000]) {
