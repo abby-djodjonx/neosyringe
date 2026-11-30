@@ -284,6 +284,7 @@ describe('CI workflows', () => {
     const test = parsed.jobs.test;
     if (!isRecord(test) || !isRecord(test.strategy) || !isRecord(test.strategy.matrix)) throw new Error('the test job has no matrix');
     expect(test.strategy.matrix['node-version']).toEqual([20, 22, 24]);
+    expect(test.strategy['fail-fast']).toBe(false);
     // docs/release/compatibility.md cites this line.
     expect(readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').split('\n')[14]).toBe('        node-version: [20, 22, 24]');
   });
