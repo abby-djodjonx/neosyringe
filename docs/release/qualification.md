@@ -1,6 +1,12 @@
 # Final qualification of the corrections program (T21)
 
+<script setup>
+import PackageVersions from '../.vitepress/components/PackageVersions.vue';
+</script>
+
 This is the delivery dossier. It prepares a release. It does not publish one.
+
+The current execution and archive publication contract is [Qualify and publish the same archives](./exact-archives). The historical observations below retain their original run identifiers.
 
 ## Status in one view
 
@@ -15,17 +21,10 @@ This is the delivery dossier. It prepares a release. It does not publish one.
 
 ## Versions
 
-The versions below are read from `packages/*/package.json`. A test compares this table with the files.
+The table is generated during the documentation build from `packages/*/package.json`.
+Release-please version changes therefore require no second, manually maintained version table.
 
-| Package | Directory | Version |
-|---------|-----------|---------|
-| `@djodjonx/neosyringe` | `packages/neosyringe` | `0.3.0` |
-| `@djodjonx/neosyringe-core` | `packages/core` | `3.2.0` |
-| `@djodjonx/neosyringe-plugin` | `packages/unplugin` | `0.6.1` |
-| `@djodjonx/neosyringe-cli` | `packages/cli` | `0.4.1` |
-| `@djodjonx/neosyringe-lsp` | `packages/lsp` | `0.4.6` |
-| `@djodjonx/neosyringe-ui` | `packages/ui` | `0.2.1` |
-| `neosyringe-vscode` | `packages/vscode-extension` | `0.2.0` |
+<PackageVersions />
 
 - `neosyringe-vscode` is private. It is not an npm package (`packages/vscode-extension/package.json:8`).
 - These are the current versions. The six npm packages have the versions of the tarballs that `pnpm pack` made in the `node scripts/ci/consumer-dist.mjs` run below.

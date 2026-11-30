@@ -110,6 +110,6 @@ describe('Optional dependencies (build path — Analyzer.extract()/GraphValidato
     expect(() => new GraphValidator().validate(graph)).not.toThrow();
 
     const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
-    expect(code).toMatch(/new UserService\(this\.resolve\("ITelemetry_[a-f0-9]+"\)\)/);
+    expect(code).toMatch(/new UserService\(this\.resolve\("ITelemetry_[a-f0-9]+"\) as ConstructorParameters<typeof UserService>\[0\]\)/);
   });
 });

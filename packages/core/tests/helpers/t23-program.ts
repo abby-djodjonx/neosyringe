@@ -219,7 +219,7 @@ const CTX_AMBIENT = `
 declare class T23Dep { n: number }
 interface T23Items { n: number }
 interface T23Base { n: number }
-declare const items: unknown;
+declare const items: { __brand: 'InterfaceToken'; __type: T23Items };
 // A typed token, as a user's own source has it: resolveMany refuses a token typed \`unknown\`.
 declare const base: { __brand: 'InterfaceToken'; __type: T23Base };
 type T23Token<T = unknown> =
@@ -241,9 +241,9 @@ const CTX_BODIES = `
       // unannotated context
       { token: made, useFactory: true, dependencies: [T23Dep], provider: (ctx) => ((dep: T23Dep) => ({ n: dep.n }))(ctx.resolve(T23Dep)) },
       // context annotated with the public shape
-      { token: annotated, useFactory: true, dependencies: [T23Dep], provider: (ctx: { resolve<T>(token: unknown): T; resolveAll<T>(token: unknown): T[] }) => ((dep: T23Dep) => ({ n: dep.n }))(ctx.resolve(T23Dep)) },
+      { token: annotated, useFactory: true, dependencies: [T23Dep], provider: (ctx: { resolve<T>(token: T23Token<T>): T; resolveAll<T>(token: T23Token<T>): T[] }) => ((dep: T23Dep) => ({ n: dep.n }))(ctx.resolve(T23Dep)) },
       // default parameter
-      { token: defaulted, useFactory: true, dependencies: [T23Dep], provider: (ctx: { resolve<T>(token: unknown): T } = { resolve: () => { throw new Error('no context'); } }) => ((dep: T23Dep) => ({ n: dep.n }))(ctx.resolve(T23Dep)) },
+      { token: defaulted, useFactory: true, dependencies: [T23Dep], provider: (ctx: { resolve<T>(token: T23Token<T>): T } = { resolve: () => { throw new Error('no context'); } }) => ((dep: T23Dep) => ({ n: dep.n }))(ctx.resolve(T23Dep)) },
       // resolveAll
       { token: listed, useFactory: true, dependencies: [{ all: items }], provider: (ctx) => ((all: T23Items[]) => ({ n: all.length }))(ctx.resolveAll(items)) },
       { token: base, useValue: { n: 6 } },
@@ -397,8 +397,8 @@ function consumerSource(profile: 'full' | 'minimal'): string {
     '',
     'export async function consume(token: unknown, first: Token<string>, second: Token<number>, strings: readonly Token<string>[]): Promise<void> {',
     '  await box.initialize();',
-    '  const value: string = box.resolve<string>(token);',
-    '  const every: number[] = box.resolveAll<number>(token);',
+    '  const value: string = box.resolve<string>(first);',
+    '  const every: number[] = box.resolveAll<number>(second);',
     // resolveMany answers a tuple of the values of its tokens, with no cast at the call site.
     '  const pair: [string, number] = box.resolveMany([first, second]);',
     '  const none: [] = box.resolveMany([]);',

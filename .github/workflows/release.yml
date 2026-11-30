@@ -28,14 +28,18 @@ jobs:
           include-component-in-tag: 'true'
 
   verify:
-    name: Verify
+    name: Qualify exact release archives
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     needs: [release-please]
     if: needs.release-please.outputs.releases_created == 'true'
+    env:
+      NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
 
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -44,44 +48,41 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Lint
-        run: pnpm lint
-
-      - name: Type check
-        run: pnpm typecheck
-
-      - name: Unit tests with coverage
-        run: pnpm test:coverage
-
-      - name: CI contract tests
-        run: pnpm test:ci
-
-      - name: E2E
-        run: pnpm test:e2e
-
-      - name: Positive consumer types
-        run: node scripts/ci/consumer-types.mjs tests/consumer-types/positive
-
-      - name: Negative consumer types
-        run: node scripts/ci/consumer-types.mjs tests/consumer-types/negative --expect-file expected-diagnostic.txt
-
-      - name: Positive disposable consumer types
-        run: node scripts/ci/consumer-types.mjs tests/consumer-types/positive-disposable
-
-      - name: Positive no-DOM consumer types
-        run: node scripts/ci/consumer-types.mjs tests/consumer-types/positive-nodom
-
-      - name: Negative disposable consumer types
-        run: node scripts/ci/consumer-types.mjs tests/consumer-types/negative-disposable --expect-file expected-diagnostic.txt
-
-      - name: Positive UI serialize consumer types
-        run: node scripts/ci/consumer-types.mjs tests/consumer-types/ui-serialize/positive --package ui
-
-      - name: Negative UI serialize consumer types
-        run: node scripts/ci/consumer-types.mjs tests/consumer-types/ui-serialize/negative --package ui --expect-file expected-diagnostic.txt
-
       - name: Distribution entries
         run: node scripts/ci/check-dist.mjs
+
+      - name: Prepare package README from this revision
+        run: pnpm sync-readme
+
+      - name: Pack release once
+        run: node scripts/ci/candidate.mjs --out "$RUNNER_TEMP/neosyringe-release/candidate"
+
+      - name: Prepare pinned performance baselines
+        run: node scripts/ci/prepare-performance-baselines.mjs --out "$NEOSYRINGE_BASELINES"
+
+      - name: Qualify source and exact archives
+        run: >-
+          node scripts/ci/qualify.mjs
+          --candidate "$RUNNER_TEMP/neosyringe-release/candidate/candidate.json"
+          --ledger docs/release/qualification-ledger.json
+          --logs "$RUNNER_TEMP/neosyringe-release/qualification"
+          --run --measure
+
+      - name: Upload qualified release
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualified-release-${{ github.event.workflow_run.head_sha }}
+          path: ${{ runner.temp }}/neosyringe-release
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload qualification diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-qualification-${{ github.event.workflow_run.head_sha }}
+          path: ${{ runner.temp }}/neosyringe-release/qualification
+          if-no-files-found: warn
 
   publish:
     name: Publish to npm
@@ -100,15 +101,20 @@ jobs:
         with:
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Build
-        run: pnpm build
+      - name: Download qualified release
+        uses: actions/download-artifact@v4
+        with:
+          name: qualified-release-${{ github.event.workflow_run.head_sha }}
+          path: ${{ runner.temp }}/neosyringe-release
 
-      - name: Sync README to neosyringe package
-        run: pnpm sync-readme
-
-      - name: Publish to npm
-        run: pnpm -r publish --access public --no-git-checks --provenance
+      - name: Verify and publish exact archives
+        run: >-
+          node scripts/ci/publish-candidate.mjs
+          --candidate "$RUNNER_TEMP/neosyringe-release/candidate/candidate.json"
+          --qualification "$RUNNER_TEMP/neosyringe-release/qualification/qualification.json"
+          --source "$SOURCE_SHA" --publish --provenance --tag latest
         env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   update-examples:

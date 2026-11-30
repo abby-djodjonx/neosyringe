@@ -139,7 +139,7 @@ describe('B1 required evidence', () => {
     const ids = COMMANDS.map((command) => command.id);
     expect(ids).toEqual([
       'lint', 'typecheck', 'build', 'unit', 'e2e', 'test-ci', 'docs-examples', 'dist-consumer', 'docs-build', 'no-unsafe',
-      'bench-budget', 'scopes-soak', 'watch-soak',
+      'consumer-types', 'bench-budget', 'scopes-soak', 'watch-soak',
     ]);
     expect(COMMANDS.filter((command) => command.group === 'measure').map((command) => command.id)).toEqual([
       'bench-budget', 'scopes-soak', 'watch-soak',

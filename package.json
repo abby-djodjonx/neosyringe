@@ -17,7 +17,7 @@
     "test:ci": "vitest run tests/ci",
     "lint": "oxlint .",
     "typecheck": "tsc --noEmit",
-    "test:coverage": "pnpm -r run test --coverage",
+    "test:coverage": "pnpm -r --workspace-concurrency=1 run test --coverage",
     "sync-readme": "cp README.md packages/neosyringe/README.md",
     "validate": "pnpm lint && pnpm typecheck && pnpm test",
     "docs:dev": "vitepress dev docs",

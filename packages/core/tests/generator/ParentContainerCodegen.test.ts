@@ -63,7 +63,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
 
     expect(code).not.toContain('new UserService(undefined)');
-    expect(code).toMatch(/new UserService\(this\.resolve\("ILogger_[a-f0-9]+"\)\)/);
+    expect(code).toMatch(/new UserService\(this\.resolve\("ILogger_[a-f0-9]+"\) as ConstructorParameters<typeof UserService>\[0\]\)/);
   });
 
   it('wires a dependency satisfied by a declareContainerTokens legacy container via this.resolve()', () => {
@@ -99,7 +99,7 @@ describe('FactoryEmitter — parent/legacy container wiring', () => {
     const code = new Generator(graph, true, undefined, true, false, 'reference').generate();
 
     expect(code).not.toContain('new UserService(undefined)');
-    expect(code).toMatch(/new UserService\(this\.resolve\("AuthService_[a-f0-9]+"\)\)/);
+    expect(code).toMatch(/new UserService\(this\.resolve\("AuthService_[a-f0-9]+"\) as ConstructorParameters<typeof UserService>\[0\]\)/);
   });
 
   it('wires a bare class token from the parent via this.resolve(<the class>), not undefined', () => {

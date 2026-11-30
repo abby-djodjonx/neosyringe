@@ -14,6 +14,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const cli = path.join(repoRoot, 'packages/cli/dist/index.mjs');
 const scratch: string[] = [];
+// Each case starts a real CLI process; the marker cases also load TypeScript and build with esbuild.
+// These exceeded Vitest's 5 s unit-test default under Node 20 coverage (CI run 46422912906).
+const TEST_TIMEOUT = 30_000;
+const PROCESS_TIMEOUT = 20_000;
 
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -71,9 +75,12 @@ function probe(cwd: string, tmpRoot: string, args: string[] = ['--probe-build'])
   const ran = spawnSync(process.execPath, [cli, 'doctor', '--json', ...args], {
     cwd,
     encoding: 'utf8',
+    timeout: PROCESS_TIMEOUT,
+    killSignal: 'SIGKILL',
     // pnpm sets NODE_PATH to its own store: a bundler found there is not one the project resolves.
     env: { ...process.env, NODE_PATH: '', TMPDIR: tmpRoot, TEMP: tmpRoot, TMP: tmpRoot },
   });
+  if (ran.error) throw ran.error;
   let checks: Check[] = [];
   try {
     const parsed: unknown = JSON.parse(ran.stdout);
@@ -84,7 +91,7 @@ function probe(cwd: string, tmpRoot: string, args: string[] = ['--probe-build'])
   return { status: ran.status, check: checks.find((check) => check.id === 'plugin-marker-build'), stderr: ran.stderr };
 }
 
-describe('T07 doctor --probe-build', () => {
+describe('T07 doctor --probe-build', { timeout: TEST_TIMEOUT }, () => {
   it('T07-3 a project with the plugin installed passes the marker build', () => {
     const dir = project({ plugin: 'real', bundler: true });
     const result = probe(dir, temp('t07-probe-tmp-'));

@@ -43,6 +43,18 @@ export const WATCH_KINDS = [
 
 /** The files that the unsafe-type check reads beside the candidate sources (`--candidate-sources`): the sources of this qualification and its tests. */
 const UNSAFE_CHECKED = [
+  'scripts/ci/candidate-types.mjs',
+  'scripts/ci/lib/candidate-types.mjs',
+  'scripts/ci/lib/performance-plan.mjs',
+  'scripts/ci/lib/release-bundle.mjs',
+  'scripts/ci/lib/transformed-consumer-types.mjs',
+  'scripts/ci/qualify-performance.mjs',
+  'scripts/ci/prepare-performance-baselines.mjs',
+  'scripts/ci/publish-candidate.mjs',
+  'tests/bench/lib/batch-k.mjs',
+  'tests/bench/lib/provenance.mjs',
+  'tests/ci/release-closeout.test.mjs',
+  'packages/unplugin/tests/resolve-generic-safety.test.ts',
   'scripts/ci/lib/candidate.mjs',
   'scripts/ci/lib/archive-audit.mjs',
   'scripts/ci/lib/qualification.mjs',
@@ -84,7 +96,7 @@ export const COMMANDS = [
   { id: 'lint', group: 'default', command: 'pnpm', args: () => ['lint'] },
   { id: 'typecheck', group: 'default', command: 'pnpm', args: () => ['typecheck'] },
   { id: 'build', group: 'default', command: 'pnpm', args: () => ['build'] },
-  { id: 'unit', group: 'default', command: 'pnpm', args: () => ['test'] },
+  { id: 'unit', group: 'default', command: 'pnpm', args: () => ['test:coverage'] },
   { id: 'e2e', group: 'default', command: 'pnpm', args: () => ['test:e2e'] },
   {
     // NEOSYRINGE_CANDIDATE: tests/ci/workspace-consumer.test.ts installs the archives of the candidate, not archives packed again.
@@ -103,16 +115,12 @@ export const COMMANDS = [
   },
   { id: 'docs-build', group: 'default', command: 'pnpm', args: () => ['docs:build'] },
   { id: 'no-unsafe', group: 'default', command: 'node', args: () => ['scripts/ci/no-unsafe-types.mjs', '--candidate-sources', ...UNSAFE_CHECKED] },
+  { id: 'consumer-types', group: 'default', command: 'node', args: ({ candidate }) => ['scripts/ci/candidate-types.mjs', '--candidate', candidate] },
   {
     id: 'bench-budget',
     group: 'measure',
-    command: 'sh',
-    args: ({ logsDir }) => [
-      '-c',
-      'NEOSYRINGE_BENCH_SIZES=10 NEOSYRINGE_BENCH_SHAPES=flat NEOSYRINGE_BENCH_PROFILES=full NEOSYRINGE_BENCH_MODES=open '
-        + `NEOSYRINGE_BENCH_REPORT="${path.join(logsDir, 'runtime-report.json')}" node tests/bench/runtime-cost.mjs `
-        + `&& node scripts/ci/performance-budget.mjs --baseline docs/benchmarks/data/runtime-ba192b4/base-s10-a.json --candidate "${path.join(logsDir, 'runtime-report.json')}"`,
-    ],
+    command: 'node',
+    args: ({ candidate, logsDir }) => ['scripts/ci/qualify-performance.mjs', '--candidate', candidate, '--out', path.join(logsDir, 'performance')],
   },
   { id: 'scopes-soak', group: 'measure', command: 'node', args: () => ['--expose-gc', 'tests/bench/scopes-soak.mjs'] },
   {
@@ -179,6 +187,11 @@ export function dossierOnlyProofs(ledger, root) {
 
 /** What a log must hold, by command id, besides an exit code of 0. Returns a reason, or undefined when it holds it. */
 export const LOG_RULES = {
+  'consumer-types': text => text.includes('candidate consumer types: source and exact archives passed') ? undefined : 'missing candidate consumer type checks',
+  'bench-budget': (text) => {
+    const verdicts = text.split(/\r?\n/).filter(line => /^verdict\s/.test(line));
+    return verdicts.length === 1 && verdicts[0] === 'verdict pass' ? undefined : 'performance qualification requires exactly one verdict pass';
+  },
   'dist-consumer': (text) => (text.includes('import and require ok') ? undefined : 'the log has no "import and require ok" line'),
   'scopes-soak': (text) => {
     const row = jsonRows(text).find((item) => item.kind === 'report');
@@ -369,4 +382,22 @@ export function assertQualified({ ledger, results, logsDir, root, sourceSha, art
     artifactSet,
     evidenceFrom({ ledger, results, logsDir, root, sourceSha, artifactSet }),
   );
+}
+
+/** Derives the execution status from this run, without editing the planning ledger in the checkout. */
+export function executedLedger(input) {
+  const entries = input.ledger.entries.map(entry => ({ ...entry, status: 'passed' }));
+  const ledger = { entries };
+  for (const entry of entries) {
+    if (!entry.commands.length || !entry.proof.length) throw new QualificationRefused('MISSING_EVIDENCE', `empty execution contract: ${entry.id}`);
+  }
+  const uncovered = proofsNobodyRuns(ledger);
+  if (uncovered.length) throw new QualificationRefused('MISSING_EVIDENCE', `unexecuted proof: ${uncovered[0].ref}`);
+  // All commands are mandatory for an executed release qualification, even if a ledger row omitted one.
+  for (const command of COMMANDS) {
+    const problem = commandProblem(command.id, input.results, input.logsDir, input);
+    if (problem) throw new QualificationRefused(problem.code, problem.message);
+  }
+  assertQualified({ ...input, ledger });
+  return ledger;
 }

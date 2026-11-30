@@ -54,7 +54,8 @@ describe('E2E - Generated Code Validation', () => {
       expect(code).toContain('class NeoContainer');
       expect(code).toContain('private instances = new Map<unknown, unknown>()');
       expect(code).toContain('constructor(');
-      expect(code).toContain('public resolve<T>(token: unknown): T');
+      expect(code).toMatch(/public resolve<T>\(token: \w+<T>\): T/);
+      expect(code).not.toContain('public resolve<T>(token: unknown): T');
       expect(code).toContain('private resolveLocal(token: unknown): unknown');
       expect(code).toContain("'NeoContainer'");
     });

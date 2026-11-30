@@ -60,9 +60,9 @@ const FACTORY_ROOT = `
 
 const CONSUMER = [
   "import { box } from './box.out.ts';",
-  'export async function consume(token: unknown): Promise<void> {',
-  '  const one: string = box.resolve<string>(token);',
-  '  const every: number[] = box.resolveAll<number>(token);',
+  "export async function consume(oneToken: { __brand: 'InterfaceToken'; __type: string }, allToken: { __brand: 'InterfaceToken'; __type: number }): Promise<void> {",
+  '  const one: string = box.resolve<string>(oneToken);',
+  '  const every: number[] = box.resolveAll<number>(allToken);',
   '  const scope = box.createScope();',
   '  await scope.destroy();',
   '  await box.destroy();',

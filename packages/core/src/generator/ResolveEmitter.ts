@@ -7,25 +7,32 @@ import { aliasPlanOf } from '../analyzer/shared/aliasLinks';
 import { getSimpleName } from '../analyzer/utils/TokenUtils';
 
 /**
- * `name<T>(token): T` as an overload over an `unknown` implementation. The body hands out `unknown`
- * values, and the caller picks the type it expects: the overload states that contract, the
- * implementation never asserts it (TYPES-SAFETY.md, "Méthodes générées").
+ * Public resolution relates the result to the token type. The compatibility overload and
+ * implementation return unknown; only private compiler-controlled reads retain the generic
+ * unknown signature (TYPES-SAFETY.md, "Méthodes générées").
  *
  * `tokenType` is the generated `Token<T>` alias. When it is set, a typed overload is emitted first,
  * `name<T>(token: Token<T>): T`, so a class, an interface token or a property token infers `T`.
- * The loose overload stays after it, so a string id still compiles. No string overload is added.
+ * A raw string id returns unknown. A public generic fallback over unknown would let an incompatible
+ * explicit type argument bypass the token/value relation after program transformation.
  * The caller indents only the first line, so a typed line ends with a newline and two spaces.
  */
 export function singleOverload(access: 'public' | 'private', name: string, tokenType?: string): string {
-  const typed = tokenType === undefined ? '' : `${access} ${name}<T>(token: ${tokenType}<T>): T;\n  `;
-  return `${typed}${access} ${name}<T>(token: unknown): T;
+  if (access === 'public' && tokenType === undefined) throw new Error('public resolve requires a token type');
+  const signatures = access === 'public'
+    ? `${access} ${name}<T>(token: ${tokenType}<T>): T;\n  ${access} ${name}(token: unknown): unknown;`
+    : `${access} ${name}<T>(token: unknown): T;`;
+  return `${signatures}
   ${access} ${name}(token: unknown): unknown {`;
 }
 
 /** Same as {@link singleOverload}, for the methods that answer a list. */
 export function listOverload(access: 'public' | 'private', name: string, tokenType?: string): string {
-  const typed = tokenType === undefined ? '' : `${access} ${name}<T>(token: ${tokenType}<T>): T[];\n  `;
-  return `${typed}${access} ${name}<T>(token: unknown): T[];
+  if (access === 'public' && tokenType === undefined) throw new Error('public resolveAll requires a token type');
+  const signatures = access === 'public'
+    ? `${access} ${name}<T>(token: ${tokenType}<T>): T[];\n  ${access} ${name}(token: unknown): unknown[];`
+    : `${access} ${name}<T>(token: unknown): T[];`;
+  return `${signatures}
   ${access} ${name}(token: unknown): unknown[] {`;
 }
 

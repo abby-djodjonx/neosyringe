@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { resolveNeoMarker } from '@djodjonx/neosyringe-core/analyzer';
@@ -11,9 +11,8 @@ import { TSContext } from '@djodjonx/neosyringe-core/context';
 // One root, so each plugin instance does not parse the sources of every package: the plugin reads every root of its tsconfig.
 const HARNESS_PROJECT = fileURLToPath(new URL('../../../tests/e2e/fixtures/tsconfig.harness.json', import.meta.url));
 
-const requireFromPackage = createRequire(
-  pathToFileURL(path.join(process.cwd(), 'packages/neosyringe/package.json')).href,
-);
+// Resolve from the runtime package itself, independently of cwd and pnpm's injected NODE_PATH.
+const requireFromPackage = createRequire(new URL('../../neosyringe/package.json', import.meta.url));
 const runtime = requireFromPackage('@djodjonx/neosyringe');
 
 function endBuild(plugin: ReturnType<typeof neoSyringePlugin.vite>): void {

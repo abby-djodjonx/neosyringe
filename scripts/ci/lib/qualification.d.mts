@@ -72,3 +72,4 @@ export function dossierOnlyProofs(ledger: Ledger, root: string): { id: string; r
 export function gapsOf(input: QualificationInput): Gap[];
 export function evidenceFrom(input: QualificationInput & { sourceSha: string; artifactSet: string }): CheckEvidence[];
 export function assertQualified(input: QualificationInput & { sourceSha: string; artifactSet: string }): void;
+export function executedLedger(input: QualificationInput & { sourceSha: string; artifactSet: string }): Ledger;

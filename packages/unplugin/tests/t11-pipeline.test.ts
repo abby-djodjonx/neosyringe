@@ -586,7 +586,7 @@ export function tag() { return container.resolve(Box).tag; }
     });
     const hintReport = JSON.parse(hint.stdout) as { fatal?: string };
     expect(hintReport.fatal).toContain('Use --project <path>');
-  });
+  }, TEST_TIMEOUT);
 
   it('T11-P9-two-projects', () => {
     const root = tempDir('t11-p9-');

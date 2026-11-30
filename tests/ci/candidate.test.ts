@@ -241,6 +241,24 @@ describe('B1 candidate', () => {
     expect(ran.output).toContain('the output folder is inside the repository');
   });
 
+  it('refuses a missing or stale generated README before packing', () => {
+    const repo = fixtureRepo();
+    const out = temp('neosyringe-readme-out-');
+    const runtime = path.join(repo, 'packages/neosyringe');
+    mkdirSync(runtime, { recursive: true });
+    writeFileSync(path.join(repo, 'README.md'), '# Current source\n');
+    writeFileSync(path.join(repo, '.gitignore'), 'dist/\npackages/neosyringe/README.md\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'readme contract');
+    for (const stale of [false, true]) {
+      if (stale) writeFileSync(path.join(runtime, 'README.md'), '# Old source\n');
+      const ran = runCandidate(['--root', repo, '--out', out]);
+      expect(ran.status).toBe(1);
+      expect(ran.output).toContain('package README is stale');
+      expect(existsSync(path.join(out, 'candidate.json'))).toBe(false);
+    }
+  });
+
   it('B1 consumer-dist --candidate refuses a changed archive before it installs anything', () => {
     const dir = candidateFolder();
     const file = path.join(dir, 'archives/@acme__one-1.0.0.tgz');

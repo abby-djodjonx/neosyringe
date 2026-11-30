@@ -180,5 +180,5 @@ export function manyContextFunction(names: ManyNames, functionName: string, reso
  * of the class (`signalTypeName`): the public `FactoryContext` has a `signal` too, so the context stays assignable to it.
  */
 export function factoryContextType(names: ManyNames, signal: string): string {
-  return `{ readonly signal: ${signal}; resolve<T>(token: unknown): T; resolveAll<T>(token: unknown): T[]; resolveMany<const T extends readonly ${names.token}<unknown>[]>(tokens: T): ${names.values}<T>; }`;
+  return `{ readonly signal: ${signal}; resolve<T>(token: ${names.token}<T>): T; resolveAll<T>(token: ${names.token}<T>): T[]; resolveMany<const T extends readonly ${names.token}<unknown>[]>(tokens: T): ${names.values}<T>; }`;
 }

@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readPerformancePlan } from './lib/performance-plan.mjs';
+import { sourceShaOf } from './lib/candidate.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const at = process.argv.indexOf('--out');
+if (at < 0 || !process.argv[at + 1]) throw new Error('usage: prepare-performance-baselines.mjs --out <external-directory>');
+const out = path.resolve(process.argv[at + 1]);
+mkdirSync(out, { recursive: true });
+if (realpathSync(out) === realpathSync(root) || realpathSync(out).startsWith(`${realpathSync(root)}${path.sep}`)) throw new Error('baseline output must be outside the worktree');
+const plan = readPerformancePlan(path.join(root, 'scripts/ci/performance-plan.json'));
+function run(command, args, cwd) {
+  const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`${command} failed (${result.status})`);
+}
+for (const sha of new Set(plan.groups.map(group => group.baselineSha))) {
+  const available = spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: root, stdio: 'ignore' });
+  if (available.status !== 0) run('git', ['fetch', '--no-tags', 'origin', sha], root);
+  const directory = path.join(out, sha);
+  if (!existsSync(directory)) run('git', ['worktree', 'add', '--detach', directory, sha], root);
+  if (sourceShaOf(directory) !== sha) throw new Error(`baseline revision mismatch: ${directory}`);
+  run('pnpm', ['install', '--frozen-lockfile', '--ignore-scripts'], directory);
+  run('pnpm', ['build'], directory);
+  if (sourceShaOf(directory) !== sha) throw new Error('baseline build changed its source');
+}

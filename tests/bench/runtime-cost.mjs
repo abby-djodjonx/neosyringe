@@ -11,21 +11,30 @@
 // NEOSYRINGE_BENCH_CALIBRATE_ONLY=1 calibrates every case, writes params.k and calibrateOnly, omits cases, and skips the process loop.
 // The module sizes of each case
 // (`module.raw`, `module.min`, `module.gzip`) are the size per mode; the build metric is the cost of the build option.
-import { spawnSync, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { gzipSync } from 'node:zlib';
 import { makeOrder, sampleMinimumNs, summarize, timerResolutionNs } from './lib/measure.mjs';
+import { buildIdentity, sha256 } from './lib/provenance.mjs';
+import { readBatchK } from './lib/batch-k.mjs';
 
 const root = repoRoot();
 const require = createRequire(path.join(root, 'packages/unplugin/package.json'));
-const { Analyzer } = require('@djodjonx/neosyringe-core/analyzer');
-const { Generator, GraphValidator, ModuleHelpers, NamePool } = require('@djodjonx/neosyringe-core/generator');
+const coreRoot = path.resolve(process.env.NEOSYRINGE_BENCH_CORE_ROOT || root);
+const coreRequire = createRequire(path.join(coreRoot, 'packages/unplugin/package.json'));
+const expectedCoreDist = realpathSync(path.join(coreRoot, 'packages/core/dist'));
+for (const entry of ['@djodjonx/neosyringe-core/analyzer', '@djodjonx/neosyringe-core/generator']) {
+  if (!realpathSync(coreRequire.resolve(entry)).startsWith(`${expectedCoreDist}${path.sep}`)) throw new Error('benchmark compiler resolved outside the selected dist');
+}
+const { Analyzer } = coreRequire('@djodjonx/neosyringe-core/analyzer');
+const { Generator, GraphValidator, ModuleHelpers, NamePool } = coreRequire('@djodjonx/neosyringe-core/generator');
 const esbuild = require('esbuild');
 const ts = require('typescript');
+if (coreRequire('typescript').version !== ts.version) throw new Error('benchmark TypeScript versions differ');
 
 const sizes = numbers('NEOSYRINGE_BENCH_SIZES', '10,100,1000,5000');
 const shapes = listEnv('NEOSYRINGE_BENCH_SHAPES', 'flat,chain,diamond,multi,parent');
@@ -33,6 +42,8 @@ const profiles = listEnv('NEOSYRINGE_BENCH_PROFILES', 'full,minimal');
 const modes = listEnv('NEOSYRINGE_BENCH_MODES', 'open,closed');
 const processes = numberEnv('NEOSYRINGE_BENCH_PROCESSES', 5);
 const samples = numberEnv('NEOSYRINGE_BENCH_SAMPLES', 7);
+const buildProcesses = process.env.NEOSYRINGE_BENCH_BUILD_PROCESSES
+  ? numberEnv('NEOSYRINGE_BENCH_BUILD_PROCESSES', processes) : undefined;
 const resolveCount = numberEnv('NEOSYRINGE_BENCH_RESOLVE_COUNT', 100_000);
 const resolveBatches = numberEnv('NEOSYRINGE_BENCH_RESOLVE_BATCHES', 7);
 const dispatchLinearMaxText = process.env.NEOSYRINGE_BENCH_DISPATCH_LINEAR_MAX || undefined;
@@ -44,6 +55,13 @@ const knownModes = new Set(['open', 'closed']);
 const knownObservations = new Set(['off', 'on-no-subscriber', 'on-subscriber']);
 const observations = process.env.NEOSYRINGE_BENCH_OBSERVATION ? listEnv('NEOSYRINGE_BENCH_OBSERVATION', '') : [undefined];
 const calibrateOnly = process.env.NEOSYRINGE_BENCH_CALIBRATE_ONLY === '1';
+const provenance = {
+  schemaVersion: 1,
+  compiler: buildIdentity(coreRoot),
+  harness: buildIdentity(root),
+  harnessSha256: sha256(readFileSync(new URL(import.meta.url))),
+  argv: process.argv.slice(1),
+};
 
 function repoRoot() {
   let dir = path.resolve(process.cwd());
@@ -89,9 +107,7 @@ function dispatchLinearMaxOf(name, text) {
   return Number(text);
 }
 
-function git(args) {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-}
+
 
 function checksumOf(size, count) {
   const order = makeOrder(size, count);
@@ -772,12 +788,7 @@ function caseKey(spec) {
 }
 
 function prescribedTable() {
-  const file = process.env.NEOSYRINGE_BENCH_K_FROM || '';
-  if (!file) return undefined;
-  const raw = JSON.parse(readFileSync(path.resolve(file), 'utf8'));
-  const table = raw?.params?.k;
-  if (!table || typeof table !== 'object' || Array.isArray(table)) throw new Error('missing batch k');
-  return table;
+  return readBatchK(process.env.NEOSYRINGE_BENCH_K_FROM);
 }
 
 function lockedK(table, spec) {
@@ -819,7 +830,7 @@ function aggregate(perProcess) {
 
 function buildRepeated(spec) {
   // Sizes 1000 and 5000: one group of 7. A 5×7 rebuild of those graphs is too slow.
-  const groups = spec.size >= 1000 ? 1 : processes;
+  const groups = buildProcesses ?? (spec.size >= 1000 ? 1 : processes);
   const rows = [];
   let source = '';
   for (let group = 0; group < groups; group += 1) {
@@ -882,6 +893,7 @@ function assemble(spec, buildRows, source, runs) {
       raw: Buffer.byteLength(source),
       min: Buffer.byteLength(min),
       gzip: gzipSync(Buffer.from(min)).length,
+      sha256: sha256(source),
     },
     metrics,
     flags: JSON.stringify(runs[0].flags),
@@ -973,11 +985,12 @@ if (calibrateOnly) {
     if (item.batchK) batchK[caseKey(item.spec)] = item.batchK;
   }
   const report = {
+    provenance,
     environment: {
       node: process.version,
       typescript: ts.version,
-      sha: git(['rev-parse', 'HEAD']),
-      dirty: git(['status', '--porcelain']).length > 0,
+      sha: provenance.compiler.sourceSha,
+      dirty: provenance.compiler.dirty,
       cpu,
       cores: os.cpus().length,
       memory: os.totalmem(),
@@ -998,7 +1011,7 @@ if (calibrateOnly) {
       sampleMinimumNs: minimumNs,
       k: batchK,
       multiResolveCount: 'max(256, floor(50000 / size))',
-      buildGroups: '5x7; size>=1000 is 1x7',
+      buildGroups: buildProcesses === undefined ? '5x7; size>=1000 is 1x7' : `${buildProcesses}x${samples}; all sizes`,
       caseOrder: 'process-outer, reverse-odd',
     },
     ...(dispatchLinearMaxText === undefined ? {} : { config: { dispatchLinearMax: dispatchLinearMaxText } }),
@@ -1055,11 +1068,12 @@ for (const item of cases) {
   if (item.k) batchK[caseKey(item)] = item.k;
 }
 const report = {
+  provenance,
   environment: {
     node: process.version,
     typescript: ts.version,
-    sha: git(['rev-parse', 'HEAD']),
-    dirty: git(['status', '--porcelain']).length > 0,
+    sha: provenance.compiler.sourceSha,
+    dirty: provenance.compiler.dirty,
     cpu,
     cores: os.cpus().length,
     memory: os.totalmem(),
@@ -1080,7 +1094,7 @@ const report = {
     sampleMinimumNs: minimumNs,
     k: batchK,
     multiResolveCount: 'max(256, floor(50000 / size))',
-    buildGroups: '5x7; size>=1000 is 1x7',
+    buildGroups: buildProcesses === undefined ? '5x7; size>=1000 is 1x7' : `${buildProcesses}x${samples}; all sizes`,
     caseOrder: 'process-outer, reverse-odd',
   },
   // Not in `params`: scripts/ci/lib/performance-budget.mjs:34-38,58 refuses two reports whose `params` differ, and the threshold must not.

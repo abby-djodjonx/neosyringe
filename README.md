@@ -42,6 +42,8 @@
 - **Graph Visualization** - Interactive dependency graph via CLI export, Vite devtools, or VSCode extension
 - **ts-patch support** - Works with plain `tsc`, no bundler required
 
+See [production support boundaries](https://djodjonx.github.io/neosyringe/guide/production-support) for workspace layouts and platform qualification.
+
 ## 📦 Installation
 
 ```bash
