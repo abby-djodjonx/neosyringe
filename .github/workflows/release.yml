@@ -33,8 +33,6 @@ jobs:
     timeout-minutes: 360
     needs: [release-please]
     if: needs.release-please.outputs.releases_created == 'true'
-    env:
-      NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,9 +56,13 @@ jobs:
         run: node scripts/ci/candidate.mjs --out "$RUNNER_TEMP/neosyringe-release/candidate"
 
       - name: Prepare pinned performance baselines
+        env:
+          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
         run: node scripts/ci/prepare-performance-baselines.mjs --out "$NEOSYRINGE_BASELINES"
 
       - name: Qualify source and exact archives
+        env:
+          NEOSYRINGE_BASELINES: ${{ runner.temp }}/neosyringe-baselines
         run: >-
           node scripts/ci/qualify.mjs
           --candidate "$RUNNER_TEMP/neosyringe-release/candidate/candidate.json"

@@ -186,7 +186,7 @@ jobs:
     name: Required checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [test, security, e2e, consumer-types, distribution]
+    needs: [test, security, e2e, consumer-types, distribution, workflow-lint]
     steps:
       - uses: actions/checkout@v4
 
@@ -194,3 +194,20 @@ jobs:
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
         run: node scripts/ci/required-results.mjs
+
+  workflow-lint:
+    name: Workflow validation
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: false
+
+      # Check GitHub workflow syntax and expression contexts, independently of optional shell/Python linters.
+      - name: Validate every workflow
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=
