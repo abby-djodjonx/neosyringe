@@ -10,7 +10,7 @@ import { captureRoot, memoryProgram } from '../helpers/memoryModules';
 /** The type a generated factory declaration carries: the user text is assigned to it, so it is checked against it. */
 /** The context type a factory is written against, with the names of the two `resolveMany` aliases and of the signal alias. */
 function contextLiteral(token: string, values: string, signal = 'NeoContainerSignal'): string {
-  return `{ readonly signal: ${signal}; resolve<T>(token: unknown): T; resolveAll<T>(token: unknown): T[]; resolveMany<const T extends readonly ${token}<unknown>[]>(tokens: T): ${values}<T>; }`;
+  return `{ readonly signal: ${signal}; resolve<T>(token: ${token}<T>): T; resolveAll<T>(token: ${token}<T>): T[]; resolveMany<const T extends readonly ${token}<unknown>[]>(tokens: T): ${values}<T>; }`;
 }
 
 /** The factory type names the alias of the container, which is written once: the literal is in `contextLiteral`. */

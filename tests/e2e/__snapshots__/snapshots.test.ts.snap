@@ -190,7 +190,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     this._assertRoot(token, false);
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -224,7 +224,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     this._assertRoot(token, true);
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -424,7 +424,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -464,7 +464,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -630,7 +630,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     this._assertRoot(token, false);
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -662,7 +662,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     this._assertRoot(token, true);
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -804,7 +804,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -842,7 +842,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -1030,7 +1030,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     this._assertRoot(token, false);
     return this._resolveInternal(token);
@@ -1098,7 +1098,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     this._assertRoot(token, true);
     return this._resolveAllInternal(token);
@@ -1230,7 +1230,7 @@ class NeoContainer {
   }
   
   private create_Reader_f4a196a6(): InstanceType<typeof Import_0.Reader> {
-    return new Import_0.Reader(this.resolve("ILogger_40a89407"));
+    return new Import_0.Reader(this.resolve("ILogger_40a89407") as ConstructorParameters<typeof Import_0.Reader>[0]);
   }
 
   constructor(
@@ -1304,7 +1304,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -1367,7 +1367,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -1575,7 +1575,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     this._assertRoot(token, false);
     return this._resolveInternal(token);
@@ -1643,7 +1643,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     this._assertRoot(token, true);
     return this._resolveAllInternal(token);
@@ -1769,7 +1769,7 @@ class NeoContainer {
   }
   
   private create_Reader_f4a196a6(): InstanceType<typeof Import_0.Reader> {
-    return new Import_0.Reader(this.resolve("ILogger_40a89407"));
+    return new Import_0.Reader(this.resolve("ILogger_40a89407") as ConstructorParameters<typeof Import_0.Reader>[0]);
   }
 
   constructor(
@@ -1837,7 +1837,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -1900,7 +1900,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
     if (this._touchClosed(false)) throw this._neoFail('NEO_CONTAINER_DESTROYED', 'container is destroyed');
@@ -2163,7 +2163,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -2205,7 +2205,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -2381,7 +2381,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -2418,7 +2418,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -2610,7 +2610,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -2663,7 +2663,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -2855,7 +2855,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -2893,7 +2893,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -3085,7 +3085,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -3138,7 +3138,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -3367,7 +3367,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -3434,7 +3434,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -3474,7 +3474,7 @@ class NeoContainer {
 type NeoContainerAsyncDisposal = SymbolConstructor extends { readonly asyncDispose: infer K extends symbol } ? { [P in K]: () => Promise<void> } : Record<never, never>;
 interface NeoContainer extends NeoContainerAsyncDisposal {}
 type NeoContainerSignal = { readonly aborted: boolean; readonly reason?: unknown; addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void; removeEventListener(type: 'abort', listener: () => void): void };
-type NeoContainerFactoryContext = { readonly signal: NeoContainerSignal; resolve<T>(token: unknown): T; resolveAll<T>(token: unknown): T[]; resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>; };
+type NeoContainerFactoryContext = { readonly signal: NeoContainerSignal; resolve<T>(token: __NeoToken<T>): T; resolveAll<T>(token: __NeoToken<T>): T[]; resolveMany<const T extends readonly __NeoToken<unknown>[]>(tokens: T): __NeoValues<T>; };
 
 // -- Container Instance --
 export const c = /* @__PURE__ */ new (NeoContainer.__neoInstalled ??= NeoContainerInstallAsyncDispose(NeoContainer))("PropertyApp");
@@ -3692,7 +3692,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     this._assertBound('resolve()');
     return this._resolveInternal(token);
@@ -3743,7 +3743,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     this._assertBound('resolveAll()');
     return this._resolveAllInternal(token);
@@ -3843,7 +3843,7 @@ class NeoContainer {
   }
   
   private create_Handler_b7a17611(): InstanceType<typeof Import_0.Handler> {
-    return new Import_0.Handler(this.resolve("IRequest_14ace9a4"), this.resolve("PropertyToken:Handler.retries_69193ec7"));
+    return new Import_0.Handler(this.resolve("IRequest_14ace9a4") as ConstructorParameters<typeof Import_0.Handler>[0], this.resolve("PropertyToken:Handler.retries_69193ec7") as ConstructorParameters<typeof Import_0.Handler>[1]);
   }
 
   constructor(
@@ -3968,7 +3968,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     this._assertBound('resolve()');
     
@@ -4035,7 +4035,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     this._assertBound('resolveAll()');
     if (this._failure !== undefined) throw this._neoFail('NEO_CONTAINER_FAILED', 'container initialization failed', this._failure);
@@ -4246,7 +4246,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -4284,7 +4284,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }
@@ -4460,7 +4460,7 @@ class NeoContainer {
   }
 
   public resolve<T>(token: __NeoToken<T>): T;
-  public resolve<T>(token: unknown): T;
+  public resolve(token: unknown): unknown;
   public resolve(token: unknown): unknown {
     return this._resolveInternal(token);
   }
@@ -4497,7 +4497,7 @@ class NeoContainer {
   }
 
   public resolveAll<T>(token: __NeoToken<T>): T[];
-  public resolveAll<T>(token: unknown): T[];
+  public resolveAll(token: unknown): unknown[];
   public resolveAll(token: unknown): unknown[] {
     return this._resolveAllInternal(token);
   }

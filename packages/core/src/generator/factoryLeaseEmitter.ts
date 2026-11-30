@@ -175,13 +175,13 @@ function leaseText(head: string, form: LeaseForm, signalRead: string, contextCla
       error.code = code;
       throw error;
     };
-    const resolve = <T,>(token: unknown): T => {
+    const resolve = <T,>(token: ${form.names.token}<T>): T => {
       ${expiredCheck}
       const mode = policy.mode(token);
       if (mode !== 'simple' && mode !== 'all') fail('NEO_UNDECLARED_FACTORY_DEP', 'cannot resolve an undeclared dependency');
       return read(host, token, false) as T;
     };
-    const resolveAll = <T,>(token: unknown): T[] => {
+    const resolveAll = <T,>(token: ${form.names.token}<T>): T[] => {
       ${expiredCheck}
       if (policy.mode(token) !== 'all') fail('NEO_UNDECLARED_FACTORY_DEP', 'cannot resolveAll an undeclared dependency');
       return read(host, token, true) as T[];

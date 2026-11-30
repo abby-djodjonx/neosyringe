@@ -454,7 +454,7 @@ describe('PD one factory context class and one context type per container, whate
     it(`PD1 several factories (${opaque ? 'declared and opaque' : 'declared'}) write the context class once and its type literal once, and every factory gets a working context (${label(cell)})`, async () => {
       await withRun(cell, specs, {}, async (run) => {
         expect(run.text.match(/private static readonly __neoContext\w* = class/g) ?? [], 'one context class').toHaveLength(1);
-        expect(run.text.match(/readonly signal: \w+Signal; resolve<T>\(token: unknown\)/g) ?? [], 'one context type literal').toHaveLength(1);
+        expect(run.text.match(/readonly signal: \w+Signal; resolve<T>\(token: \w+<T>\)/g) ?? [], 'one context type literal').toHaveLength(1);
         expect((await run.start().settled).ok).toBe(true);
         expect(run.ctl.started.sort()).toEqual(['A', 'B', 'C', 'D']);
         for (const name of ['A', 'B', 'C', 'D']) expect(abortedOf(run.ctl.signals.get(name)), `${name} read a signal`).toBe(false);

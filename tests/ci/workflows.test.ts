@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { COMMANDS } from '../../scripts/ci/lib/qualification.mjs';
+import { consumerTypeCommands } from '../../scripts/ci/lib/candidate-types.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -84,6 +86,19 @@ function runs(job: Job): string[] {
   return job.steps.map((step) => step.run).filter((run): run is string => run !== undefined);
 }
 
+/** Expand the checked release entry point into its actual qualification commands. */
+function releaseCommands(): string[] {
+  const steps = runs(loadJobs('.github/workflows/release.yml').verify!);
+  expect(steps.some(command => command.includes('scripts/ci/qualify.mjs') && command.includes('--run --measure'))).toBe(true);
+  const context = { candidate: '/candidate/candidate.json', logsDir: '/qualification' };
+  const consumers = consumerTypeCommands({ packages: [
+    { name: '@djodjonx/neosyringe', file: '/candidate/api.tgz' },
+    { name: '@djodjonx/neosyringe-ui', file: '/candidate/ui.tgz' },
+  ] });
+  return [...steps, ...COMMANDS.map(command => [command.command, ...command.args(context)].join(' ')),
+    ...consumers.map(args => ['node', ...args].join(' '))];
+}
+
 function reaches(jobs: Record<string, Job>, start: string, target: string): boolean {
   const seen = new Set<string>();
   const pending = [start];
@@ -131,7 +146,7 @@ describe('CI workflows', () => {
     const publish = jobs.publish;
     expect(runs(publish!).join('\n')).toContain('--provenance');
     expect(publish?.permissions['id-token']).toBe('write');
-    const verifyCommands = runs(jobs.verify!);
+    const verifyCommands = releaseCommands();
     expect(verifyCommands).toContain('pnpm build');
     expect(verifyCommands).toContain('pnpm lint');
     expect(verifyCommands).toContain('pnpm typecheck');
@@ -182,7 +197,7 @@ describe('CI workflows', () => {
     }
     expect(commands.indexOf(`${positive} --pack`), 'positive-disposable on the archive').toBeGreaterThan(commands.indexOf(positive));
     expect(commands.indexOf(`${negative} --pack`), 'negative-disposable on the archive').toBeGreaterThan(commands.indexOf(negative));
-    const release = runs(loadJobs('.github/workflows/release.yml').verify!);
+    const release = releaseCommands();
     expect(release).toContain(positive);
     expect(release).toContain(negative);
   });
@@ -194,7 +209,7 @@ describe('CI workflows', () => {
     for (const command of [positive, `${positive} --pack`, negative, `${negative} --pack`]) {
       expect(commands.filter((candidate) => candidate === command), command).toHaveLength(1);
     }
-    const release = runs(loadJobs('.github/workflows/release.yml').verify!);
+    const release = releaseCommands();
     for (const command of [positive, negative]) {
       expect(release.filter((candidate) => candidate === command), `release verify: ${command}`).toHaveLength(1);
     }

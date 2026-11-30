@@ -12,6 +12,7 @@
 // 08: `--candidate <candidate.json>` installs the archives of that candidate (scripts/ci/candidate.mjs), verified byte by
 // byte against its manifest, instead of packing again; each installed package is then audited (archive-audit.mjs):
 // declared runtime imports only, no local path, no tooling import.
+import { checkTransformedConsumerTypes } from './lib/transformed-consumer-types.mjs';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import {
@@ -417,6 +418,8 @@ insideConsumer(require.resolve('@djodjonx/neosyringe-lsp'));
   ].join('\n'));
 
   const requireConsumer = createRequire(path.join(consumerDir, 'package.json'));
+  checkTransformedConsumerTypes(consumerDir, requireConsumer);
+  step('source and transformed resolution types agree in all profiles from the exact archives');
   const esbuild = requireConsumer('esbuild');
   const rollupPkg = requireConsumer('rollup');
   const rollup = rollupPkg.rollup;

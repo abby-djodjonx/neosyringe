@@ -15,6 +15,7 @@ import {
   summarize,
 } from '../bench/lib/measure.mjs';
 import type { BatchOp, BenchHarness, CheckResult, TimedResult } from '../bench/lib/measure.mjs';
+import { readBatchK } from '../bench/lib/batch-k.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const bench = path.join(root, 'tests/bench/runtime-cost.mjs');
@@ -155,39 +156,6 @@ function fixedBatchK(width: number): Record<(typeof batchKNames)[number], number
     'warm-resolve': width,
   };
   return row;
-}
-
-function isWidthRow(value: unknown): value is Record<string, number> {
-  if (!isRecord(value)) return false;
-  return batchKNames.every((name) => {
-    const width = value[name];
-    return typeof width === 'number' && Number.isInteger(width) && width >= 1;
-  });
-}
-
-function kTable(value: unknown): unknown {
-  if (!isRecord(value) || !isRecord(value.params)) throw new Error('missing batch k');
-  return value.params.k;
-}
-
-function enlargeFlatK(value: unknown): void {
-  if (!isRecord(value) || !isRecord(value.params) || !isRecord(value.params.k)) {
-    throw new Error('missing batch k');
-  }
-  const row = value.params.k['flat|full|open|10'];
-  if (!isWidthRow(row)) throw new Error('missing batch k');
-  for (const name of batchKNames) {
-    const width = row[name];
-    if (width === undefined) throw new Error('missing batch k');
-    // Cap doubling at 200_000 so the next run stays short. A k already at
-    // or above that guard (warm-resolve snaps to 1_000_000) grows by one.
-    const capped = Math.min(width * 2, 200_000);
-    const next = capped > width ? capped : width + 1;
-    if (!Number.isSafeInteger(next) || next <= width) {
-      throw new Error(`${name} width ${width}: the run guard cannot express a larger k`);
-    }
-    row[name] = next;
-  }
 }
 
 const tinyBench = {
@@ -788,20 +756,26 @@ describe('runtime bench', () => {
     await expect(pending).rejects.toThrow('batch k exceeded');
   });
 
-  it('K_FROM keeps params.k', () => {
+  it('K_FROM keeps params.k', async () => {
     const dir = tempDir();
     const firstPath = path.join(dir, 'a.json');
-    const secondPath = path.join(dir, 'b.json');
-    const first = runBench(firstPath, tinyBench);
-    expect(first.status).toBe(0);
-    const report = readJson(firstPath);
-    enlargeFlatK(report);
-    writeFileSync(firstPath, `${JSON.stringify(report)}\n`);
-    const second = runBench(secondPath, { ...tinyBench, NEOSYRINGE_BENCH_K_FROM: firstPath });
-    expect(second.status).toBe(0);
-    const again = readJson(secondPath);
-    expect(kTable(again)).toEqual(kTable(report));
-  }, 180_000);
+    const firstClock = burnHarness(2100);
+    const options = { minimumNs: SAMPLE_MINIMUM_FLOOR_NS, samples: 7, batches: 7, count: 100 };
+    const first = await calibrateCase({ ...options, now: firstClock.now, createHarness: firstClock.createHarness });
+    const prescribed = Object.fromEntries(Object.entries(first.k).map(([name, k]) => [name, k * 10]));
+    writeFileSync(firstPath, JSON.stringify({ params: { k: { 'flat|full|open|10': prescribed } } }));
+    const fixedK = readBatchK(firstPath)?.['flat|full|open|10'];
+    expect(fixedK).toEqual(prescribed);
+    // A faster second process must retain the file's exact k, independently of host load.
+    const nextClock = burnHarness(1000);
+    const calibration = await calibrateCase({ ...options, now: nextClock.now, createHarness: nextClock.createHarness, fixedK });
+    expect(calibration.k).toEqual(prescribed);
+    const clock = burnHarness(1000);
+    const measured = await measureCase({ ...options, now: clock.now, createHarness: clock.createHarness, fixedK });
+    if (!isTimed(measured)) throw new Error('missing metrics');
+    expect(measured.k).toEqual(prescribed);
+    for (const name of batchKNames) expect(measured.metrics[name]?.shortSamples, name).toBe(0);
+  });
 
   it('K_FROM rejects a k that cannot reach the minimum', () => {
     const dir = tempDir();

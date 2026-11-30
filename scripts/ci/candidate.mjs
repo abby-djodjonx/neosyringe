@@ -28,6 +28,10 @@ try {
     throw new Error(`the output folder is inside the repository: ${outReal}`);
   }
   const sourceSha = sourceShaOf(root);
+  const runtimeReadme = path.join(root, 'packages/neosyringe/README.md');
+  if (existsSync(path.join(root, 'README.md')) && (!existsSync(runtimeReadme) || !readFileSync(runtimeReadme).equals(readFileSync(path.join(root, 'README.md'))))) {
+    throw new Error('package README is stale: run pnpm sync-readme from the final committed revision before packing');
+  }
   const archives = path.join(outReal, 'archives');
   mkdirSync(archives, { recursive: true });
   const packagesDir = path.join(root, 'packages');

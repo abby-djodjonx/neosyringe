@@ -1,5 +1,7 @@
 # Monorepos and Workspace Packages
 
+For a short decision table, start with [Production support boundaries](./production-support).
+
 This page says which workspace layouts the build, the CLI and the editor plugin read the same way, and which ones they refuse or warn about. Each claim names the file that holds it. The proof is `tests/ci/workspace-consumer.test.ts`: a workspace built outside the repository from the packed archives, with a producer, a barrel package and two consumers.
 
 ## What a token is in a workspace

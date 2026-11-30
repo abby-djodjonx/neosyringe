@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { assertReport, caseKey, compareBudget, distribution } from './lib/performance-budget.mjs';
 
 const args = process.argv.slice(2);
-if (args.length !== 4 || args[0] !== '--baseline' || args[2] !== '--candidate') {
+const strict = args[4] === '--strict';
+if ((args.length !== 4 && !(args.length === 5 && strict)) || args[0] !== '--baseline' || args[2] !== '--candidate') {
   console.error('usage: node scripts/ci/performance-budget.mjs --baseline <file> --candidate <file>');
   process.exit(2);
 }
@@ -57,7 +58,8 @@ for (const item of candidate.cases ?? []) {
       continue;
     }
     // Sizes 1000 and 5000 publish one build group. The five-median rule does not apply.
-    if (name === 'build' && Number(item.size) >= 1000) {
+    if (name === 'build' && Number(item.size) >= 1000 && (left.processes.length < 5 || right.processes.length < 5)) {
+      if (strict) { note(item, name); continue; }
       rows.push([
         item.shape, item.profile, item.mode, String(item.size), name,
         '-', '-', '-', '-', 'exempt',
@@ -85,4 +87,4 @@ for (const item of candidate.cases ?? []) {
 }
 for (const row of rows) process.stdout.write(`${row.join('\t')}\n`);
 process.stdout.write(`verdict ${summary}\n`);
-process.exit(summary === 'fail' ? 1 : 0);
+process.exit(summary === 'fail' ? 1 : strict && summary !== 'pass' ? 2 : 0);

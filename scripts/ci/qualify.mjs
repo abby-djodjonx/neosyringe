@@ -4,7 +4,7 @@
 //   node scripts/ci/qualify.mjs --candidate <candidate.json> --ledger <ledger.json> --logs <dir> (--run | --accept-recorded) [--measure] [--root <dir>]
 // In every mode the tree of `root` must be clean (DIRTY_TREE) and its HEAD must be the candidate's sourceSha (MIXED_SOURCE_SHA).
 // --run executes the commands of lib/qualification.mjs in `root`, writes <logs>/<id>.log and <logs>/results.json, and reads
-// the results of those very commands. --measure adds the long measures (bench budget, soaks), which run alone on one machine.
+// the results of those very commands. It derives an executed ledger without changing the planning file and writes a publication receipt. --measure adds the long measures (bench budget, soaks), which run alone on one machine.
 // Prints one `REFUSED: <id>: <code>: <why>` per gap and exits 1, or `QUALIFIED <sourceSha> <artifactSet>`.
 //
 // Trust limit. Nothing authenticates a results.json: its sourceSha and artifactSet come from the public manifest and its
@@ -14,11 +14,12 @@
 // it was not a run. A proof `file::title` is checked for existence (a test of that title is in the file), not for having run:
 // the ledger is aligned instead so that each proof file is run by one of its row's commands (proofsNobodyRuns), and the tool
 // never reads a test report. docs/release/compatibility.md states the same.
-import { mkdirSync, readFileSync, existsSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, realpathSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { artifactSetOf, QualificationRefused, readCandidate, sourceShaOf, verifyCandidate } from './lib/candidate.mjs';
-import { assertQualified, COMMANDS, gapsOf, runCommands } from './lib/qualification.mjs';
+import { assertQualified, COMMANDS, executedLedger, gapsOf, runCommands } from './lib/qualification.mjs';
 
 function option(name) {
   const at = process.argv.indexOf(name);
@@ -71,12 +72,27 @@ try {
     const resultsFile = path.join(logsDir, 'results.json');
     results = existsSync(resultsFile) ? JSON.parse(readFileSync(resultsFile, 'utf8')) : [];
   }
-  const ledger = JSON.parse(readFileSync(path.resolve(ledgerPath), 'utf8'));
+  let ledger = JSON.parse(readFileSync(path.resolve(ledgerPath), 'utf8'));
+  if (run) ledger = executedLedger({ ledger, results, logsDir, root, sourceSha, artifactSet });
   const input = { ledger, results, logsDir, root, sourceSha, artifactSet };
   const gaps = gapsOf(input);
   for (const gap of gaps) console.log(`REFUSED: ${gap.id}: ${gap.code}: ${gap.message}`);
   if (gaps.length > 0) process.exit(1);
   assertQualified(input);
+  if (run) {
+    // Recheck the source and the bytes after all commands. A check cannot replace the candidate it certifies.
+    const finalCandidate = readCandidate(candidatePath);
+    verifyCandidate(finalCandidate);
+    if (sourceShaOf(root) !== sourceSha || artifactSetOf(finalCandidate) !== artifactSet) throw new Error('candidate changed during qualification');
+    const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+    writeFileSync(path.join(logsDir, 'ledger.json'), `${JSON.stringify(ledger, null, 2)}\n`);
+    writeFileSync(path.join(logsDir, 'qualification.json'), `${JSON.stringify({
+      schemaVersion: 1, mode: 'executed', sourceSha, artifactSet,
+      ledgerSha256: hash(path.join(logsDir, 'ledger.json')),
+      resultsSha256: hash(path.join(logsDir, 'results.json')),
+      performanceSha256: hash(path.join(logsDir, 'performance/qualification.json')),
+    }, null, 2)}\n`);
+  }
   console.log(`QUALIFIED ${sourceSha} ${artifactSet}`);
   if (!run) console.log(`RECORDED EVIDENCE: results.json and the logs of ${logsDir} were read, not produced by this invocation`);
 } catch (error) {

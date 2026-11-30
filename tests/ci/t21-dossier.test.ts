@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { loadPackageVersions } from '../../docs/.vitepress/package-versions.data';
 
 // neosyringe: dossier-test
 // T21-A05 and T21-A06: the delivery dossier is checked against the repository.
@@ -137,14 +138,8 @@ describe('T21 dossier', () => {
   });
 
   it('T21-A05 versions table equals packages/*/package.json', () => {
-    const rows = tableRows(section(dossier(), 'Versions')).filter((cells) => cells.length === 3);
-    const listed = rows
-      .map((cells) => ({
-        name: (cells[0] ?? '').replace(/`/g, ''),
-        directory: (cells[1] ?? '').replace(/`/g, ''),
-        version: (cells[2] ?? '').replace(/`/g, ''),
-      }))
-      .sort((a, b) => a.directory.localeCompare(b.directory));
+    expect(section(dossier(), 'Versions')).toContain('<PackageVersions />');
+    const listed = loadPackageVersions().sort((a, b) => a.directory.localeCompare(b.directory));
     const onDisk = readdirSync(path.join(root, 'packages'))
       .filter((name) => existsSync(path.join(root, 'packages', name, 'package.json')))
       .map((name) => {

@@ -138,6 +138,12 @@ function constructorArguments(
     reads = true;
     return `${calls.one}(${argument})`;
   };
+  // A generated string key is a compiler-validated constructor edge. Keep its narrowing local to
+  // that parameter; the public compatibility overload itself must never manufacture an arbitrary T.
+  const calledString = (tokenId: TokenId, position: number): string => {
+    const read = called(JSON.stringify(tokenId));
+    return calls.internal || className === undefined ? read : `${read} as ConstructorParameters<typeof ${className}>[${position}]`;
+  };
   const text = dependencies.map((depId, position) => {
     const depNode = graph.nodes.get(depId);
     if (direct && isLocalRegistration(graph, depId)) {
@@ -163,7 +169,7 @@ function constructorArguments(
       // container (see DependencyGraph.parentResolvableTokens for why only this
       // subset of parent-provided tokens is safe to wire this way via a string key).
       if (graph.parentResolvableTokens?.has(depId)) {
-        return called(JSON.stringify(depId));
+        return calledString(depId, position);
       }
       // A bare class token from the parent: resolved by class identity, not by
       // string, so we need the actual class reference — see parentClassTokenSymbols.
@@ -186,7 +192,7 @@ function constructorArguments(
     }
 
     if (depNode.service.isInterfaceToken || depNode.service.isValueToken) {
-      return called(JSON.stringify(depNode.service.tokenId));
+      return calledString(depNode.service.tokenId, position);
     } else if (depNode.service.tokenSymbol) {
       return called(getImport(depNode.service.tokenSymbol));
     } else if (depNode.service.implementationSymbol) {
@@ -499,11 +505,11 @@ function emitFactoryBody(
         if (__neoExpired) __neoFail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
         return this._neoSignal();
       },
-      <T,>(token: unknown): T => {
+      <T,>(token: ${names.token}<T>): T => {
         if (__neoExpired) __neoFail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
         return ${one()}<T>(token);
       },
-      <T,>(token: unknown): T[] => {
+      <T,>(token: ${names.token}<T>): T[] => {
         if (__neoExpired) __neoFail('NEO_FACTORY_CONTEXT_EXPIRED', 'context used after the factory returned');
         return ${all()}<T>(token);
       },
